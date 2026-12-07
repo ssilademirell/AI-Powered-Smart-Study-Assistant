@@ -1,0 +1,735 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Flashcards | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/flashcards.css') }}">
+
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Flashcards</h1>
+                <p>Learn smarter, remember longer.</p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endwith %}
+
+        <section class="hero">
+
+            <span>ACTIVE RECALL</span>
+
+            <h2>Master Your Knowledge</h2>
+
+            <p>
+                Practice your study materials with
+                automatically generated flashcards.
+            </p>
+
+        </section>
+
+        <section class="fc-panel">
+
+            <h2>Select Study Material</h2>
+
+            {% if materials %}
+
+                <form method="GET"
+                      action="{{ url_for('flashcards.flashcards_home') }}">
+
+                    <input type="hidden"
+                           name="card_count"
+                           value="{{ card_count }}">
+
+                    <select name="material_id"
+                            class="fc-select"
+                            onchange="this.form.submit()">
+
+                        {% for material in materials %}
+
+                            <option value="{{ material['id'] }}"
+
+                                {% if selected_material and
+                                    selected_material['id'] == material['id'] %}
+                                    selected
+                                {% endif %}>
+
+                                {{ material['course_name'] }}
+                                — {{ material['filename'] }}
+
+                            </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </form>
+
+                {% if selected_material %}
+
+                    <form method="POST"
+                          id="generateFlashcardsForm"
+                          class="fc-generate-form"
+                          action="{{ url_for('flashcards.flashcards_home') }}">
+
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
+                        <input type="hidden"
+                               name="material_id"
+                               value="{{ selected_material['id'] }}">
+
+                        <fieldset class="fc-count-group">
+
+                            <legend>Number of Flashcards</legend>
+
+                            <div class="fc-count-options">
+
+                                {% for count in [5, 10, 15, 20, 30] %}
+
+                                    <label class="fc-count-option">
+
+                                        <input type="radio"
+                                               name="card_count"
+                                               value="{{ count }}"
+
+                                               {% if count == card_count %}
+                                                   checked
+                                               {% endif %}>
+
+                                        <span>{{ count }}</span>
+
+                                    </label>
+
+                                {% endfor %}
+
+                            </div>
+
+                        </fieldset>
+
+                        <button type="submit"
+                                class="fc-primary-button"
+                                id="generateFlashcardsButton">
+
+                            Generate Flashcards
+
+                        </button>
+
+                    </form>
+
+                    <p class="fc-info">
+
+                        Choose the number of cards you want.
+                        Flashcards are automatically generated
+                        from your PDF.
+
+                    </p>
+
+                {% endif %}
+
+            {% else %}
+
+                <div class="empty-state">
+
+                    <h3>No study materials yet</h3>
+
+                    <p>Upload a PDF to generate flashcards.</p>
+
+                    <a href="/courses"
+                       class="material-link">
+
+                        Go to My Courses
+
+                    </a>
+
+                </div>
+
+            {% endif %}
+
+        </section>
+
+        {% if cards %}
+
+            <section class="fc-stat-grid">
+
+                <div class="fc-stat">
+
+                    <span>Total Cards</span>
+
+                    <strong id="fcTotal">
+                        {{ cards | length }}
+                    </strong>
+
+                </div>
+
+                <div class="fc-stat">
+
+                    <span>Mastered</span>
+
+                    <strong id="fcMastered"
+                            class="fc-green">
+                        0
+                    </strong>
+
+                </div>
+
+                <div class="fc-stat">
+
+                    <span>To Review</span>
+
+                    <strong id="fcRemaining"
+                            class="fc-orange">
+                        0
+                    </strong>
+
+                </div>
+
+            </section>
+
+            <section class="fc-panel">
+
+                <div class="fc-header">
+
+                    <h2>Practice Flashcards</h2>
+
+                    <span id="fcCounter"></span>
+
+                </div>
+
+                <div class="fc-progress">
+
+                    <div id="fcProgressBar"></div>
+
+                </div>
+
+                <button type="button"
+                        class="fc-card"
+                        id="flashcard"
+                        aria-label="Flip flashcard">
+
+                    <span class="fc-card-label"
+                          id="fcLabel">
+
+                        QUESTION
+
+                    </span>
+
+                    <span class="fc-card-text"
+                          id="fcText">
+
+                    </span>
+
+                    <span class="fc-flip-hint">
+
+                        ↻ Click to flip card
+
+                    </span>
+
+                </button>
+
+                <div class="fc-review-actions">
+
+                    <button type="button"
+                            class="fc-review-button"
+                            id="studyAgainButton">
+
+                        ↻ Study Again
+
+                    </button>
+
+                    <button type="button"
+                            class="fc-known-button"
+                            id="knowButton">
+
+                        ✓ I Know It
+
+                    </button>
+
+                </div>
+
+                <div class="fc-navigation">
+
+                    <button type="button"
+                            id="previousCard">
+
+                        ← Previous
+
+                    </button>
+
+                    <span id="fcPosition"></span>
+
+                    <button type="button"
+                            id="nextCard">
+
+                        Next →
+
+                    </button>
+
+                </div>
+
+                <p class="fc-message"
+                   id="fcMessage"
+                   aria-live="polite">
+
+                </p>
+
+                <div class="fc-success"
+                     id="fcSuccess"
+                     hidden>
+
+                    Congratulations! 🎉
+                    You have mastered all flashcards
+                    in this practice session.
+
+                </div>
+
+            </section>
+
+            <script type="application/json"
+                    id="flashcardsData">
+
+                {{ cards | tojson }}
+
+            </script>
+
+            <input type="hidden"
+                   id="flashcardCsrf"
+                   value="{{ csrf_token() }}">
+
+        {% elif selected_material %}
+
+            <section class="fc-panel empty-state">
+
+                <div class="fc-empty-icon">🗂️</div>
+
+                <h3>No flashcards yet</h3>
+
+                <p>
+                    Choose the number of cards and
+                    click Generate Flashcards.
+                </p>
+
+            </section>
+
+        {% endif %}
+
+    </main>
+
+    <script>
+
+        const generateForm =
+            document.getElementById(
+                "generateFlashcardsForm"
+            );
+
+        const generateButton =
+            document.getElementById(
+                "generateFlashcardsButton"
+            );
+
+        function updateGenerateButton() {
+
+            const selected =
+                document.querySelector(
+                    'input[name="card_count"]:checked'
+                );
+
+            if (generateButton && selected) {
+
+                generateButton.textContent =
+                    "✨ Generate " +
+                    selected.value +
+                    " Flashcards";
+
+            }
+
+        }
+
+        document.querySelectorAll(
+            'input[name="card_count"]'
+        ).forEach(option => {
+
+            option.addEventListener(
+                "change",
+                updateGenerateButton
+            );
+
+        });
+
+        updateGenerateButton();
+
+        if (generateForm && generateButton) {
+
+            generateForm.addEventListener(
+                "submit",
+                function () {
+
+                    generateButton.disabled = true;
+
+                    generateButton.textContent =
+                        "Generating flashcards...";
+
+                }
+            );
+
+            window.addEventListener(
+                "pageshow",
+                function () {
+
+                    generateButton.disabled = false;
+
+                    updateGenerateButton();
+
+                }
+            );
+
+        }
+
+
+        const dataElement =
+            document.getElementById("flashcardsData");
+
+        if (dataElement) {
+
+            const cards = JSON.parse(
+                dataElement.textContent
+            );
+
+            let currentIndex = 0;
+            let flipped = false;
+            let busy = false;
+
+            const cardElement =
+                document.getElementById("flashcard");
+
+            const cardText =
+                document.getElementById("fcText");
+
+            const cardLabel =
+                document.getElementById("fcLabel");
+
+            const previousButton =
+                document.getElementById("previousCard");
+
+            const nextButton =
+                document.getElementById("nextCard");
+
+            const knowButton =
+                document.getElementById("knowButton");
+
+            const againButton =
+                document.getElementById("studyAgainButton");
+
+            const message =
+                document.getElementById("fcMessage");
+
+
+            function renderCard() {
+
+                const card = cards[currentIndex];
+
+                cardLabel.textContent =
+                    flipped ? "ANSWER" : "QUESTION";
+
+                cardText.textContent =
+                    flipped ? card.answer : card.question;
+
+                cardElement.classList.toggle(
+                    "fc-answer",
+                    flipped
+                );
+
+                document.getElementById(
+                    "fcCounter"
+                ).textContent =
+                    "Card " +
+                    (currentIndex + 1) +
+                    " of " +
+                    cards.length;
+
+                document.getElementById(
+                    "fcPosition"
+                ).textContent =
+                    (currentIndex + 1) +
+                    " / " +
+                    cards.length;
+
+                previousButton.disabled =
+                    busy || currentIndex === 0;
+
+                nextButton.disabled =
+                    busy ||
+                    currentIndex === cards.length - 1;
+
+                knowButton.disabled =
+                    busy || !flipped;
+
+                againButton.disabled =
+                    busy || !flipped;
+
+                cardElement.disabled = busy;
+
+            }
+
+
+            function updateStats() {
+
+                const mastered = cards.filter(
+                    card => Number(card.mastered) === 1
+                ).length;
+
+                const remaining =
+                    cards.length - mastered;
+
+                const progress = Math.round(
+                    mastered / cards.length * 100
+                );
+
+                document.getElementById(
+                    "fcTotal"
+                ).textContent = cards.length;
+
+                document.getElementById(
+                    "fcMastered"
+                ).textContent = mastered;
+
+                document.getElementById(
+                    "fcRemaining"
+                ).textContent = remaining;
+
+                document.getElementById(
+                    "fcProgressBar"
+                ).style.width = progress + "%";
+
+                document.getElementById(
+                    "fcSuccess"
+                ).hidden =
+                    mastered !== cards.length;
+
+            }
+
+
+            cardElement.addEventListener(
+                "click",
+                function () {
+
+                    if (busy) return;
+
+                    flipped = !flipped;
+
+                    renderCard();
+
+                }
+            );
+
+
+            previousButton.addEventListener(
+                "click",
+                function () {
+
+                    if (busy) return;
+
+                    if (currentIndex > 0) {
+
+                        currentIndex--;
+
+                        flipped = false;
+
+                        message.textContent = "";
+
+                        renderCard();
+
+                    }
+
+                }
+            );
+
+
+            nextButton.addEventListener(
+                "click",
+                function () {
+
+                    if (busy) return;
+
+                    if (currentIndex < cards.length - 1) {
+
+                        currentIndex++;
+
+                        flipped = false;
+
+                        message.textContent = "";
+
+                        renderCard();
+
+                    }
+
+                }
+            );
+
+
+            async function saveProgress(mastered) {
+
+                if (busy || !flipped) return;
+
+                const card = cards[currentIndex];
+
+                busy = true;
+
+                renderCard();
+
+                const formData = new URLSearchParams();
+
+                formData.append(
+                    "csrf_token",
+                    document.getElementById(
+                        "flashcardCsrf"
+                    ).value
+                );
+
+                formData.append(
+                    "mastered",
+                    String(mastered)
+                );
+
+                message.textContent =
+                    "Saving progress...";
+
+                try {
+
+                    const response = await fetch(
+                        "/flashcards/" +
+                        card.id +
+                        "/progress",
+                        {
+                            method: "POST",
+                            body: formData,
+                            credentials: "same-origin"
+                        }
+                    );
+
+                    if (!response.ok) {
+
+                        throw new Error(
+                            "HTTP " + response.status
+                        );
+
+                    }
+
+                    const result =
+                        await response.json();
+
+                    if (!result.success) {
+
+                        throw new Error(
+                            "Progress could not be saved."
+                        );
+
+                    }
+
+                    card.mastered =
+                        Number(result.mastered);
+
+                    updateStats();
+
+                    message.style.color =
+                        "#269563";
+
+                    message.textContent =
+                        mastered === 1
+                            ? "Great! Card mastered."
+                            : "Card saved for review.";
+
+                    currentIndex =
+                        (currentIndex + 1) %
+                        cards.length;
+
+                    flipped = false;
+
+                } catch (error) {
+
+                    console.error(error);
+
+                    message.style.color =
+                        "#d34b4b";
+
+                    message.textContent =
+                        "Progress could not be saved. Try again.";
+
+                } finally {
+
+                    busy = false;
+
+                    renderCard();
+
+                }
+
+            }
+
+
+            knowButton.addEventListener(
+                "click",
+                function () {
+
+                    saveProgress(1);
+
+                }
+            );
+
+
+            againButton.addEventListener(
+                "click",
+                function () {
+
+                    saveProgress(0);
+
+                }
+            );
+
+
+            renderCard();
+
+            updateStats();
+
+        }
+
+    </script>
+
+</body>
+
+</html>

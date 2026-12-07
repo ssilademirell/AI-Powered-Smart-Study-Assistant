@@ -1,0 +1,431 @@
+/* ==========================================
+   SMART STUDY AI - DASHBOARD
+========================================== */
+
+
+/* WELCOME SECTION */
+
+.dash-hero {
+    background: linear-gradient(
+        120deg,
+        #eee7ff,
+        #dcd0fc
+    );
+    border-radius: 22px;
+    padding: 35px;
+    margin-bottom: 28px;
+}
+
+.dash-hero-label {
+    display: block;
+    color: #7658cd;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    margin-bottom: 15px;
+}
+
+.dash-hero h2 {
+    font-size: 32px;
+    font-weight: 700;
+    color: #302749;
+    margin: 0 0 15px;
+}
+
+.dash-hero p {
+    max-width: 700px;
+    color: #706483;
+    font-size: 15px;
+    line-height: 1.8;
+    margin: 0 0 22px;
+}
+
+.dash-hero-button {
+    display: inline-block;
+    background: #7658cd;
+    color: #ffffff;
+    padding: 13px 24px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.2s ease;
+}
+
+.dash-hero-button:hover {
+    background: #6547ba;
+    color: #ffffff;
+}
+
+
+/* ==========================================
+   STATISTICS
+========================================== */
+
+.dash-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 28px;
+}
+
+.dash-stat-card {
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border: 1px solid #eeebf5;
+    border-radius: 18px;
+    padding: 25px;
+    text-decoration: none;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+    transition: transform 0.2s ease,
+                box-shadow 0.2s ease;
+}
+
+.dash-stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(118, 88, 205, 0.1);
+}
+
+.dash-stat-card span {
+    font-size: 15px;
+    font-weight: 500;
+    color: #77758a;
+    margin-bottom: 16px;
+}
+
+.dash-stat-card strong {
+    font-size: 34px;
+    font-weight: 700;
+    color: #7658cd;
+    margin-bottom: 10px;
+}
+
+.dash-stat-card small {
+    font-size: 12px;
+    color: #918ba5;
+    line-height: 1.5;
+}
+
+
+/* ==========================================
+   LEARNING PROGRESS
+========================================== */
+
+.dash-progress-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 35px;
+}
+
+.dash-progress-card {
+    background: #ffffff;
+    border: 1px solid #eeebf5;
+    border-radius: 18px;
+    padding: 25px;
+}
+
+.dash-progress-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 22px;
+}
+
+.dash-progress-header h3 {
+    color: #25243b;
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0 0 8px;
+}
+
+.dash-progress-header p {
+    color: #918ba5;
+    font-size: 13px;
+    margin: 0;
+}
+
+.dash-progress-header strong {
+    color: #7658cd;
+    font-size: 28px;
+    font-weight: 700;
+}
+
+.dash-progress-track {
+    height: 11px;
+    background: #eee8ff;
+    border-radius: 30px;
+    overflow: hidden;
+}
+
+.dash-progress-fill {
+    width: 0;
+    height: 100%;
+    background: linear-gradient(
+        90deg,
+        #7658cd,
+        #aa93ed
+    );
+    border-radius: 30px;
+    transition: width 0.6s ease;
+}
+
+.dash-progress-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 15px;
+}
+
+.dash-progress-footer span {
+    color: #918ba5;
+    font-size: 12px;
+}
+
+.dash-progress-footer a {
+    color: #7658cd;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.dash-progress-footer a:hover {
+    text-decoration: underline;
+}
+
+
+/* ==========================================
+   SECTION HEADING
+========================================== */
+
+.dash-section-heading {
+    margin-bottom: 22px;
+}
+
+.dash-section-heading h2 {
+    color: #25243b;
+    font-size: 25px;
+    font-weight: 700;
+    margin: 0 0 10px;
+}
+
+.dash-section-heading p {
+    color: #918ba5;
+    font-size: 14px;
+    margin: 0;
+}
+
+
+/* ==========================================
+   STUDY TOOLS GRID
+========================================== */
+
+.dash-tools-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+    margin-bottom: 30px;
+}
+
+.dash-tool-card {
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border: 1px solid #eeebf5;
+    border-radius: 18px;
+    padding: 26px;
+    min-height: 240px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.025);
+    transition: transform 0.2s ease,
+                box-shadow 0.2s ease,
+                border-color 0.2s ease;
+}
+
+.dash-tool-card:hover {
+    transform: translateY(-4px);
+    border-color: #dcd0fc;
+    box-shadow: 0 8px 25px rgba(118, 88, 205, 0.1);
+}
+
+.dash-tool-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    background: #f3efff;
+    border-radius: 13px;
+    font-size: 27px;
+    margin-bottom: 20px;
+}
+
+.dash-tool-card h3 {
+    color: #25243b;
+    font-size: 19px;
+    font-weight: 700;
+    margin: 0 0 15px;
+}
+
+.dash-tool-card p {
+    color: #77758a;
+    font-size: 14px;
+    line-height: 1.7;
+    margin: 0 0 25px;
+    flex: 1;
+}
+
+
+/* ==========================================
+   ACTIVE TOOL BUTTONS
+========================================== */
+
+.dash-tool-button {
+    display: block;
+    width: 100%;
+    padding: 13px 15px;
+    background: #7658cd;
+    border: 1px solid #7658cd;
+    color: #ffffff;
+    border-radius: 11px;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: background 0.2s ease,
+                transform 0.2s ease;
+}
+
+.dash-tool-button:hover {
+    background: #6547ba;
+    color: #ffffff;
+    border-color: #6547ba;
+}
+
+.dash-tool-button:active {
+    transform: scale(0.98);
+}
+
+.dash-tool-button:focus-visible,
+.dash-hero-button:focus-visible,
+.dash-stat-card:focus-visible {
+    outline: 3px solid #aa93ed;
+    outline-offset: 3px;
+}
+
+
+/* ==========================================
+   FOOTER
+========================================== */
+
+.dash-footer {
+    border-top: 1px solid #e9e4f3;
+    padding: 25px 0;
+    text-align: center;
+    margin-top: 20px;
+}
+
+.dash-footer p {
+    color: #918ba5;
+    font-size: 12px;
+    margin: 0;
+}
+
+
+/* ==========================================
+   RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 1100px) {
+
+    .dash-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dash-tools-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+}
+
+@media (max-width: 768px) {
+
+    .dash-hero {
+        padding: 24px;
+    }
+
+    .dash-hero h2 {
+        font-size: 25px;
+    }
+
+    .dash-hero p {
+        font-size: 14px;
+    }
+
+    .dash-stat-grid {
+        gap: 12px;
+    }
+
+    .dash-stat-card {
+        padding: 18px;
+    }
+
+    .dash-stat-card strong {
+        font-size: 28px;
+    }
+
+    .dash-stat-card span {
+        font-size: 13px;
+    }
+
+    .dash-progress-grid {
+        grid-template-columns: 1fr;
+        gap: 15px;
+    }
+
+    .dash-tools-grid {
+        gap: 15px;
+    }
+
+    .dash-tool-card {
+        padding: 20px;
+        min-height: 220px;
+    }
+
+}
+
+@media (max-width: 480px) {
+
+    .dash-tools-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .dash-tool-card {
+        min-height: auto;
+    }
+
+    .dash-stat-card {
+        padding: 15px;
+    }
+
+    .dash-stat-card strong {
+        font-size: 25px;
+    }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .dash-progress-fill,
+    .dash-tool-card,
+    .dash-stat-card,
+    .dash-tool-button {
+        transition: none;
+    }
+
+}

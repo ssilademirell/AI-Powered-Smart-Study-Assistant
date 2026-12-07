@@ -1,0 +1,131 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Take Quiz | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <a class="material-back" href="/quizzes">
+            ← Back to Quizzes
+        </a>
+
+        <header class="dashboard-header">
+
+            <div>
+
+                <h1>Practice Quiz</h1>
+
+                <p>{{ quiz['filename'] }}</p>
+
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endwith %}
+
+        <section class="quiz-progress-panel">
+
+            <div class="course-heading">
+
+                <strong>Quiz Progress</strong>
+
+                <span id="quizProgressText">
+                    0 / {{ questions | length }} Answered
+                </span>
+
+            </div>
+
+            <div class="quiz-progress-track">
+
+                <div id="quizProgressBar"></div>
+
+            </div>
+
+            <p>
+                {{ quiz['difficulty'] }}
+                · {{ quiz['language'] }}
+                · {{ questions | length }} Questions
+            </p>
+
+        </section>
+
+        <form method="POST" id="takeQuizForm">
+
+            <input type="hidden"
+                   name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            {% for question in questions %}
+
+                {% set question_index = loop.index0 %}
+
+                <article class="quiz-question">
+
+                    <span class="label">
+                        QUESTION {{ loop.index }}
+                        OF {{ questions | length }}
+                    </span>
+
+                    <h3>{{ question['question'] }}</h3>
+
+                    {% for option in question['options'] %}
+
+                        <label class="quiz-option">
+
+                            <input type="radio"
+                                   name="question_{{ question_index }}"
+                                   value="{{ loop.index0 }}"
+                                   required>
+
+                            <span class="option-letter">
+                                {{ ['A', 'B', 'C', 'D'][loop.index0] }}
+                            </span>
+
+                            <span>{{ option }}</span>
+
+                        </label>
+
+                    {% endfor %}
+
+                </article>
+
+            {% endfor %}
+
+            <button type="submit"
+                    class="submit-quiz-button">
+
+                Finish Quiz & View Results
+
+            </button>
+
+        </form>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+
+</body>
+</html>

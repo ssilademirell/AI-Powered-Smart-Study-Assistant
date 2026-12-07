@@ -1,0 +1,284 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Quick Practice | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Quick Practice</h1>
+                <p>Reinforce your knowledge with short practice tests.</p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endwith %}
+
+        <section class="hero">
+
+            <span>SMART LEARNING</span>
+
+            <h2>Practice. Learn. Improve.</h2>
+
+            <p>
+                Strengthen your understanding with
+                5-question practice tests based on
+                your study materials.
+            </p>
+
+        </section>
+
+        <section class="quiz-generator">
+
+            <h2>Start a Quick Practice</h2>
+
+            {% if materials %}
+
+                <form method="POST"
+                      action="{{ url_for('quizzes_home') }}"
+                      id="quizGeneratorForm">
+
+                    <input type="hidden"
+                           name="csrf_token"
+                           value="{{ csrf_token() }}">
+
+                    <input type="hidden"
+                           name="question_count"
+                           value="5">
+
+                    <input type="hidden"
+                           name="difficulty"
+                           value="Medium">
+
+                    <div class="form-group">
+
+                        <label for="quizMaterial">
+                            Study Material
+                        </label>
+
+                        <select id="quizMaterial"
+                                name="material_id"
+                                required>
+
+                            <option value="">
+                                Choose your PDF
+                            </option>
+
+                            {% for material in materials %}
+
+                                <option value="{{ material['id'] }}"
+                                    {% if selected_material == material['id'] %}
+                                        selected
+                                    {% endif %}>
+
+                                    {{ material['filename'] }}
+                                    — {{ material['course_name'] }}
+
+                                </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label for="quizLanguage">
+                            Practice Language
+                        </label>
+
+                        <select id="quizLanguage"
+                                name="language">
+
+                            <option value="English">
+                                English
+                            </option>
+
+                            <option value="Turkish">
+                                Turkish
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="practice-info">
+
+                        <span>5 Questions</span>
+                        <span>Multiple Choice</span>
+                        <span>Instant Results</span>
+
+                    </div>
+
+                    <p class="ai-notice">
+                        Document text will be sent to Gemini
+                        to generate practice questions.
+                        Do not use confidential documents.
+                    </p>
+
+                    <button type="submit"
+                            id="generateQuizButton">
+                        Start Quick Practice
+                    </button>
+
+                    <div id="quizLoading"
+                         class="quiz-loading"
+                         hidden>
+
+                        <div class="generation-header">
+
+                            <strong>
+                                Preparing your practice test
+                            </strong>
+
+                            <span id="generationPercent">
+                                0%
+                            </span>
+
+                        </div>
+
+                        <div class="generation-track">
+                            <div id="generationBar"></div>
+                        </div>
+
+                        <p id="generationStatus">
+                            Preparing your document...
+                        </p>
+
+                        <small>
+                            Estimated progress · Powered by Gemini AI
+                        </small>
+
+                    </div>
+
+                </form>
+
+            {% else %}
+
+                <p>
+                    Upload a PDF before starting a practice test.
+                </p>
+
+                <a href="/courses" class="material-link">
+                    Go to My Courses
+                </a>
+
+            {% endif %}
+
+        </section>
+
+        <div class="course-heading">
+
+            <h2>Practice History</h2>
+
+            <span>
+                {{ quizzes | length }} Tests
+            </span>
+
+        </div>
+
+        <section class="materials-list">
+
+            {% for quiz in quizzes %}
+
+                <article class="quiz-history-card">
+
+                    <div>
+
+                        <span class="label">
+                            Practice Test
+                        </span>
+
+                        <h3>
+                            {{ quiz['filename'] }}
+                        </h3>
+
+                        <p>
+                            {{ quiz['question_count'] }} Questions
+                            · {{ quiz['language'] }}
+                            · {{ quiz['created_at'] }}
+                        </p>
+
+                    </div>
+
+                    <div class="quiz-history-actions">
+
+                        {% if quiz['completed'] %}
+
+                            <span class="quiz-score-label">
+
+                                {{ quiz['score'] }}
+                                / {{ quiz['question_count'] }}
+
+                            </span>
+
+                            <a class="view-pdf-button"
+                               href="{{ url_for('quiz_result', quiz_id=quiz['id']) }}">
+
+                                View Results
+
+                            </a>
+
+                        {% else %}
+
+                            <a class="view-pdf-button"
+                               href="{{ url_for('take_quiz', quiz_id=quiz['id']) }}">
+
+                                Continue Practice
+
+                            </a>
+
+                        {% endif %}
+
+                    </div>
+
+                </article>
+
+            {% else %}
+
+                <div class="empty-state">
+
+                    <h3>No practice tests yet</h3>
+
+                    <p>
+                        Start your first quick practice.
+                    </p>
+
+                </div>
+
+            {% endfor %}
+
+        </section>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=4"></script>
+
+</body>
+</html>

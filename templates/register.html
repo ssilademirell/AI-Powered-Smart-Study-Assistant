@@ -1,0 +1,113 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Register | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="auth-body">
+
+    <div class="auth-container">
+
+        <div class="auth-banner">
+
+            <div class="auth-logo">Smart Study AI</div>
+
+            <h1>Start your<br>learning journey.</h1>
+
+            <p>Discover a smarter way to study with artificial intelligence.</p>
+
+            <ul>
+                <li>✓ Upload your course materials</li>
+                <li>✓ Ask questions with AI</li>
+                <li>✓ Generate smart summaries</li>
+                <li>✓ Create personalized quizzes</li>
+                <li>✓ Track your learning progress</li>
+            </ul>
+
+        </div>
+
+        <div class="auth-form">
+
+            <span class="label">GET STARTED</span>
+
+            <h2>Create Account</h2>
+
+            <p>Join Smart Study AI today.</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, message in messages %}
+                    <div class="alert {{ category }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endwith %}
+
+            <form action="{{ url_for('register') }}" method="POST">
+
+                <input type="hidden" name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <label for="name">Full Name</label>
+
+                <input type="text"
+                       id="name"
+                       name="name"
+                       placeholder="Enter your full name"
+                       maxlength="100"
+                       required>
+
+                <label for="email">Email Address</label>
+
+                <input type="email"
+                       id="email"
+                       name="email"
+                       placeholder="Enter your email"
+                       maxlength="254"
+                       required>
+
+                <label for="password">Password</label>
+
+                <input type="password"
+                       id="password"
+                       name="password"
+                       placeholder="Minimum 8 characters"
+                       autocomplete="new-password"
+                       minlength="8"
+                       maxlength="128"
+                       required>
+
+                <label for="confirm_password">Confirm Password</label>
+
+                <input type="password"
+                       id="confirm_password"
+                       name="confirm_password"
+                       placeholder="Confirm your password"
+                       autocomplete="new-password"
+                       required>
+
+                <button type="submit">Create Account</button>
+
+            </form>
+
+            <p class="auth-bottom">
+                Already have an account?
+                <a href="{{ url_for('login') }}">Sign In</a>
+            </p>
+
+            <a class="home-link" href="/">
+                ← Back to Home
+            </a>
+
+        </div>
+
+    </div>
+
+</body>
+</html>

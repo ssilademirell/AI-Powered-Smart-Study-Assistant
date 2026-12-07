@@ -1,0 +1,511 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Study Tracker | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Study Tracker</h1>
+
+                <p>
+                    Track your progress, one topic at a time.
+                </p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endwith %}
+
+        <section class="hero">
+
+            <span>SMART STUDY TRACKING</span>
+
+            <h2>Small Steps, Big Progress</h2>
+
+            <p>
+                Automatically discover course topics
+                and track your learning journey.
+            </p>
+
+        </section>
+
+        {% if courses %}
+
+            <section class="tracker-panel">
+
+                <h2>Select Your Course</h2>
+
+                <form method="GET"
+                      action="{{ url_for('study_tracker') }}">
+
+                    <select name="course_id"
+                            class="tracker-select"
+                            onchange="this.form.submit()">
+
+                        {% for course in courses %}
+
+                            <option value="{{ course['id'] }}"
+                                {% if selected_course and
+                                    selected_course['id'] == course['id'] %}
+                                    selected
+                                {% endif %}>
+
+                                {{ course['name'] }}
+                                — {{ course['code'] }}
+
+                            </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </form>
+
+            </section>
+
+            {% if selected_course %}
+
+                <section class="tracker-panel">
+
+                    <h2>Automatic Topic Extraction</h2>
+
+                    <p>
+                        Select your study material to automatically
+                        discover its main topics.
+                    </p>
+
+                    {% if materials %}
+
+                        <form method="POST"
+                              id="extractTopicsForm"
+                              action="{{ url_for('study_tracker') }}"
+                              class="tracker-extract-form">
+
+                            <input type="hidden"
+                                   name="csrf_token"
+                                   value="{{ csrf_token() }}">
+
+                            <input type="hidden"
+                                   name="course_id"
+                                   value="{{ selected_course['id'] }}">
+
+                            <input type="hidden"
+                                   name="action"
+                                   value="extract">
+
+                            <div class="form-group">
+
+                                <label for="trackerMaterial">
+                                    Study Material
+                                </label>
+
+                                <select name="material_id"
+                                        id="trackerMaterial"
+                                        class="tracker-select"
+                                        required>
+
+                                    <option value="">
+                                        Choose your PDF
+                                    </option>
+
+                                    {% for material in materials %}
+
+                                        <option value="{{ material['id'] }}">
+
+                                            {{ material['filename'] }}
+                                            — {{ material['page_count'] }} Pages
+
+                                        </option>
+
+                                    {% endfor %}
+
+                                </select>
+
+                            </div>
+
+                            <button type="submit"
+                                    id="extractTopicsButton">
+
+                                ✨ Extract Course Topics
+
+                            </button>
+
+                            <p class="tracker-offline-info">
+                                Unique topics are extracted automatically.
+                            </p>
+
+                        </form>
+
+                    {% else %}
+
+                        <div class="empty-state">
+
+                            <h3>No study materials yet</h3>
+
+                            <p>
+                                Upload a PDF to this course first.
+                            </p>
+
+                            <a class="material-link"
+                               href="{{ url_for('materials', course_id=selected_course['id']) }}">
+
+                                Upload Study Material
+
+                            </a>
+
+                        </div>
+
+                    {% endif %}
+
+                </section>
+
+                <!-- COURSE PROGRESS -->
+
+                <section class="tracker-panel"
+                         id="progressPanel">
+
+                    <div class="tracker-progress-header">
+
+                        <div>
+
+                            <h2>Course Progress</h2>
+
+                            <p id="progressText">
+
+                                {{ completed_topics }} of
+                                {{ total_topics }} topics completed
+
+                            </p>
+
+                        </div>
+
+                        <strong class="tracker-percentage"
+                                id="progressPercentage">
+
+                            {{ progress }}%
+
+                        </strong>
+
+                    </div>
+
+                    <div class="tracker-progress">
+
+                        <div class="tracker-progress-fill"
+                             id="progressBar"
+                             style="width: {{ progress }}%;">
+
+                        </div>
+
+                    </div>
+
+                    <div class="tracker-stats">
+
+                        <div class="tracker-stat">
+
+                            <span>Total Topics</span>
+
+                            <strong id="totalTopics">
+
+                                {{ total_topics }}
+
+                            </strong>
+
+                        </div>
+
+                        <div class="tracker-stat">
+
+                            <span>Completed</span>
+
+                            <strong class="completed-count"
+                                    id="completedTopics">
+
+                                {{ completed_topics }}
+
+                            </strong>
+
+                        </div>
+
+                        <div class="tracker-stat">
+
+                            <span>Remaining</span>
+
+                            <strong class="remaining-count"
+                                    id="remainingTopics">
+
+                                {{ remaining_topics }}
+
+                            </strong>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+                <!-- COURSE TOPICS -->
+
+                <section class="tracker-panel">
+
+                    <div class="course-heading">
+
+                        <h2>Course Topics</h2>
+
+                        <span id="topicCounter">
+
+                            {{ completed_topics }}/{{ total_topics }}
+
+                        </span>
+
+                    </div>
+
+                    <p id="trackerMessage"
+                       aria-live="polite"
+                       style="color: #269563;
+                              margin-bottom: 15px;">
+                    </p>
+
+                    <div class="tracker-topic-list"
+                         id="topicList">
+
+                        {% for topic in topics %}
+
+                            <div class="tracker-topic
+                                {% if topic['completed'] %}
+                                    topic-completed
+                                {% endif %}"
+
+                                data-topic-id="{{ topic['id'] }}">
+
+                                <form method="POST"
+                                      action="{{ url_for('study_tracker') }}"
+                                      class="tracker-toggle-form">
+
+                                    <input type="hidden"
+                                           name="csrf_token"
+                                           value="{{ csrf_token() }}">
+
+                                    <input type="hidden"
+                                           name="course_id"
+                                           value="{{ selected_course['id'] }}">
+
+                                    <input type="hidden"
+                                           name="topic_id"
+                                           value="{{ topic['id'] }}">
+
+                                    <input type="hidden"
+                                           name="action"
+                                           value="toggle">
+
+                                    <label>
+
+                                        <input type="checkbox"
+                                        class="topic-checkbox"
+                                        onchange="saveScrollAndSubmit(this)"
+                                        {% if topic['completed'] %}
+                                        checked
+                                        {% endif %}>
+
+                                        <span>
+                                            {{ topic['title'] }}
+                                        </span>
+
+                                    </label>
+
+                                </form>
+
+                                <form method="POST"
+                                      action="{{ url_for('study_tracker') }}"
+                                      class="tracker-delete-form">
+
+                                    <input type="hidden"
+                                           name="csrf_token"
+                                           value="{{ csrf_token() }}">
+
+                                    <input type="hidden"
+                                           name="course_id"
+                                           value="{{ selected_course['id'] }}">
+
+                                    <input type="hidden"
+                                           name="topic_id"
+                                           value="{{ topic['id'] }}">
+
+                                    <input type="hidden"
+                                           name="action"
+                                           value="delete">
+
+                                    <button type="submit"
+                                            class="tracker-delete">
+
+                                        Delete
+
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        {% endfor %}
+
+                    </div>
+
+                    <div class="empty-state"
+                         id="emptyTopics"
+                         {% if topics %}
+                             style="display: none;"
+                         {% endif %}>
+
+                        <h3>No topics extracted yet</h3>
+
+                        <p>
+                            Select a PDF and extract its topics
+                            to start learning.
+                        </p>
+
+                    </div>
+
+                    <div class="tracker-success"
+                         id="successMessage"
+
+                         {% if progress != 100 or total_topics == 0 %}
+                             style="display: none;"
+                         {% endif %}>
+
+                        Congratulations! 🎉
+                        You have completed all course topics.
+
+                    </div>
+
+                </section>
+
+            {% endif %}
+
+        {% else %}
+
+            <section class="tracker-panel">
+
+                <h2>No courses yet</h2>
+
+                <p>Create a course to start tracking.</p>
+
+                <a href="/courses"
+                   class="material-link">
+
+                    Go to My Courses
+
+                </a>
+
+            </section>
+
+        {% endif %}
+
+    </main>
+<script>
+
+    function saveScrollAndSubmit(checkbox) {
+
+        sessionStorage.setItem(
+            "trackerScroll",
+            window.scrollY
+        );
+
+        checkbox.form.submit();
+
+    }
+
+    window.addEventListener("load", function () {
+
+        const savedScroll =
+            sessionStorage.getItem("trackerScroll");
+
+        if (savedScroll !== null) {
+
+            window.scrollTo(0, Number(savedScroll));
+
+            sessionStorage.removeItem("trackerScroll");
+
+        }
+
+    });
+
+    const extractForm =
+        document.getElementById("extractTopicsForm");
+
+    const extractButton =
+        document.getElementById("extractTopicsButton");
+
+    if (extractForm && extractButton) {
+
+        extractForm.addEventListener("submit", function () {
+
+            extractButton.disabled = true;
+
+            extractButton.textContent =
+                "Extracting topics...";
+
+        });
+
+    }
+
+    document.querySelectorAll(
+        ".tracker-delete-form"
+    ).forEach(function (form) {
+
+        form.addEventListener("submit", function (event) {
+
+            if (!confirm("Remove this topic?")) {
+
+                event.preventDefault();
+
+                return;
+
+            }
+
+            sessionStorage.setItem(
+                "trackerScroll",
+                window.scrollY
+            );
+
+        });
+
+    });
+
+</script>
+    
+
+</body>
+
+</html>

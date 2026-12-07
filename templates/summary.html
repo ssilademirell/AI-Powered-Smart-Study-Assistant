@@ -1,0 +1,191 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Smart Summaries | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <a class="material-back"
+           href="{{ url_for('materials', course_id=material['course_id']) }}">
+
+            ← Back to Study Materials
+
+        </a>
+
+        <header class="dashboard-header">
+
+            <div>
+
+                <h1>Smart Summaries</h1>
+
+                <p>
+                    Transform your lecture notes into
+                    intelligent study summaries.
+                </p>
+
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endwith %}
+
+        <section class="summary-generator">
+
+            <span class="label">AI-POWERED LEARNING</span>
+
+            <h2>Generate a Smart Summary</h2>
+
+            <div class="summary-document">
+
+                <div class="pdf-icon">PDF</div>
+
+                <div>
+
+                    <h3>{{ material['filename'] }}</h3>
+
+                    <p>{{ material['course_name'] }}</p>
+
+                </div>
+
+            </div>
+
+            <form method="POST" id="summaryForm">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <div class="form-group">
+
+                    <label for="language">
+                        Summary Language
+                    </label>
+
+                    <select id="language" name="language">
+
+                        <option value="English">
+                            English
+                        </option>
+
+                        <option value="Turkish">
+                            Turkish
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <p class="ai-notice">
+                    The extracted document text will be sent
+                    to Gemini AI for processing.
+                    Do not use confidential documents.
+                </p>
+
+                <button type="submit" id="generateButton">
+                    Generate AI Summary
+                </button>
+
+                <div id="loadingMessage" hidden>
+                    AI is analyzing your course material...
+                </div>
+
+            </form>
+
+        </section>
+
+        <div class="course-heading">
+
+            <h2>Generated Summaries</h2>
+
+            <span>{{ summaries | length }} Summaries</span>
+
+        </div>
+
+        {% for summary in summaries %}
+
+            <article class="summary-result">
+
+                <div class="summary-result-header">
+
+                    <div>
+
+                        <span class="label">
+                            AI GENERATED SUMMARY
+                        </span>
+
+                        <h3>{{ material['filename'] }}</h3>
+
+                        <p>
+                            {{ summary['language'] }}
+                            · {{ summary['created_at'] }}
+                        </p>
+
+                    </div>
+
+                    <button type="button"
+                            class="copy-summary-button"
+                            data-target="summary-{{ summary['id'] }}">
+
+                        Copy Summary
+
+                    </button>
+
+                </div>
+
+                <div class="summary-text"
+                     id="summary-{{ summary['id'] }}">{{ summary['content'] }}</div>
+
+                <p class="ai-notice">
+                    AI-generated content may contain errors.
+                    Verify important information using your
+                    original course materials.
+                </p>
+
+            </article>
+
+        {% else %}
+
+            <div class="empty-state">
+
+                <h3>No summaries yet</h3>
+
+                <p>Generate your first AI-powered summary.</p>
+
+            </div>
+
+        {% endfor %}
+
+    </main>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+
+</body>
+</html>
