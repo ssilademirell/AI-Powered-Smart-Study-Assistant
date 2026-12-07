@@ -4,3 +4,5 @@ An AI-powered smart study assistant designed to enhance students' learning exper
 ## Başlangıç prototipi
 
 İlk StudyDemo prototipini Sıla (`@ssilademirell`) geliştirdi. Ekip, bu prototipin paylaşılan yerel arşivini 7 Aralık 2026'da ortak geliştirme için depoya aktardı.
+
+Windows üzerinde başlamak için [yerel kurulum ve deneme adımlarını](docs/yerel-kurulum.md) izleyin.
