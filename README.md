@@ -1,8 +1,8 @@
-# AI-Powered-Smart-Study-Assistant
+# Smart Study Assistant
 An AI-powered smart study assistant designed to enhance students' learning experience through intelligent course material analysis, automatic summarization, interactive question answering, personalized study plans, quiz generation, and flashcards.
 
-## Başlangıç prototipi
+## Original prototype
 
-İlk StudyDemo prototipini Sıla (`@ssilademirell`) geliştirdi. Ekip, bu prototipin paylaşılan yerel arşivini 7 Aralık 2026'da ortak geliştirme için depoya aktardı.
+Sıla (`@ssilademirell`) developed the original StudyDemo prototype. The team imported the shared local archive on December 7, 2026, to continue development together.
 
-Windows üzerinde başlamak için [yerel kurulum ve deneme adımlarını](docs/yerel-kurulum.md) izleyin.
+To get started on Windows, follow the [local setup and first-run guide](docs/yerel-kurulum.md).
