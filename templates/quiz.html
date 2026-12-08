@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -68,11 +67,12 @@
                 {{ quiz['difficulty'] }}
                 · {{ quiz['language'] }}
                 · {{ questions | length }} Questions
+                · Attempts Left: {{ remaining_attempts }} / {{ max_attempts }}
             </p>
 
         </section>
 
-        <form method="POST" id="takeQuizForm">
+        <form method="POST" id="takeQuizForm" novalidate>
 
             <input type="hidden"
                    name="csrf_token"
@@ -97,8 +97,7 @@
 
                             <input type="radio"
                                    name="question_{{ question_index }}"
-                                   value="{{ loop.index0 }}"
-                                   required>
+                                   value="{{ loop.index0 }}">
 
                             <span class="option-letter">
                                 {{ ['A', 'B', 'C', 'D'][loop.index0] }}

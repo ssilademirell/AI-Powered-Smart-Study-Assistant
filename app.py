@@ -2677,6 +2677,33 @@ def get_user_quiz(quiz_id):
 # TAKE QUIZ
 # ==========================================
 
+MAX_QUIZ_ATTEMPTS = 3
+
+
+def validate_and_score_quiz(questions, submitted_answers):
+    if not questions or len(submitted_answers) != len(questions):
+        return False, "Lütfen tüm soruları yanıtlayın.", 0
+
+    cleaned_answers = []
+    score = 0
+
+    for index, question in enumerate(questions):
+        options = question.get("options", [])
+        raw_val = submitted_answers[index]
+
+        if raw_val is None or not isinstance(raw_val, int) or isinstance(raw_val, bool):
+            return False, f"Soru {index + 1} için geçersiz yanıt formatı.", 0
+
+        if raw_val < 0 or raw_val >= len(options):
+            return False, f"Soru {index + 1} için geçersiz seçenek seçildi.", 0
+
+        cleaned_answers.append(raw_val)
+        if raw_val == question["correct_index"]:
+            score += 1
+
+    return True, cleaned_answers, score
+
+
 @app.route(
     "/quizzes/<int:quiz_id>",
     methods=["GET", "POST"]
@@ -2707,37 +2734,93 @@ def take_quiz(quiz_id):
         quiz["questions"]
     )
 
+    attempt_key = f"quiz_attempts_{quiz_id}"
+    attempts = session.get(attempt_key, 0)
+
     if request.method == "POST":
 
         check_csrf()
 
-        answers = []
-        score = 0
-
-        for index, question in enumerate(questions):
-
-            selected = request.form.get(
-                f"question_{index}",
-                type=int
+        if attempts >= MAX_QUIZ_ATTEMPTS:
+            flash(
+                "Maksimum deneme hakkınız doldu. Quiz 0 puan ile tamamlandı.",
+                "error"
             )
+            conn = get_db_connection()
+            try:
+                conn.execute("""
+                    UPDATE quizzes
+                    SET student_answers = ?,
+                        score = 0,
+                        completed = 1
+                    WHERE id = ?
+                    AND completed = 0
+                """, (
+                    json.dumps([-1] * len(questions)),
+                    quiz_id
+                ))
+                conn.commit()
+            finally:
+                conn.close()
 
-            if selected not in [0, 1, 2, 3]:
+            session.pop(attempt_key, None)
+            return redirect(url_for(
+                "quiz_result",
+                quiz_id=quiz_id
+            ))
 
+        submitted_answers = [
+            request.form.get(f"question_{index}", type=int)
+            for index in range(len(questions))
+        ]
+
+        is_valid, result_or_msg, score = validate_and_score_quiz(
+            questions,
+            submitted_answers
+        )
+
+        if not is_valid:
+            attempts += 1
+            session[attempt_key] = attempts
+            remaining = MAX_QUIZ_ATTEMPTS - attempts
+
+            if remaining <= 0:
                 flash(
-                    "Please answer all questions.",
+                    f"{result_or_msg} Deneme hakkınız kalmadı (3/3). Quiz sonlandırıldı.",
                     "error"
                 )
+                conn = get_db_connection()
+                try:
+                    conn.execute("""
+                        UPDATE quizzes
+                        SET student_answers = ?,
+                            score = 0,
+                            completed = 1
+                        WHERE id = ?
+                        AND completed = 0
+                    """, (
+                        json.dumps([-1] * len(questions)),
+                        quiz_id
+                    ))
+                    conn.commit()
+                finally:
+                    conn.close()
 
+                session.pop(attempt_key, None)
                 return redirect(url_for(
-                    "take_quiz",
+                    "quiz_result",
                     quiz_id=quiz_id
                 ))
 
-            answers.append(selected)
+            flash(
+                f"{result_or_msg} Kalan deneme hakkınız: {remaining}/{MAX_QUIZ_ATTEMPTS}.",
+                "error"
+            )
 
-            if selected == question["correct_index"]:
-
-                score += 1
+            return redirect(url_for(
+                "take_quiz",
+                quiz_id=quiz_id
+            ))
 
         conn = get_db_connection()
 
@@ -2751,7 +2834,7 @@ def take_quiz(quiz_id):
                 WHERE id = ?
                 AND completed = 0
             """, (
-                json.dumps(answers),
+                json.dumps(result_or_msg),
                 score,
                 quiz_id
             ))
@@ -2760,6 +2843,8 @@ def take_quiz(quiz_id):
 
         finally:
             conn.close()
+
+        session.pop(attempt_key, None)
 
         return redirect(url_for(
             "quiz_result",
@@ -2778,6 +2863,8 @@ def take_quiz(quiz_id):
         "quiz.html",
         quiz=quiz,
         questions=public_questions,
+        remaining_attempts=MAX_QUIZ_ATTEMPTS - attempts,
+        max_attempts=MAX_QUIZ_ATTEMPTS,
         name=session["user_name"]
     )
 
