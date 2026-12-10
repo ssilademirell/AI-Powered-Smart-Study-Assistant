@@ -1367,6 +1367,21 @@ def dashboard():
             user_id,
         )).fetchone()[0]
 
+        next_study_task = conn.execute("""
+            SELECT task.plan_id,
+                   task.title,
+                   task.study_date,
+                   task.duration,
+                   courses.name AS course_name
+            FROM study_plan_tasks AS task
+            JOIN study_plans ON study_plans.id = task.plan_id
+            JOIN courses ON courses.id = study_plans.course_id
+            WHERE courses.user_id = ?
+              AND task.completed = 0
+            ORDER BY task.study_date, task.id
+            LIMIT 1
+        """, (user_id,)).fetchone()
+
     finally:
         conn.close()
 
@@ -1395,7 +1410,8 @@ def dashboard():
         study_plan_count=study_plan_count,
         total_session_count=total_session_count,
         completed_session_count=completed_session_count,
-        planner_progress=planner_progress
+        planner_progress=planner_progress,
+        next_study_task=next_study_task,
     )
 
 
