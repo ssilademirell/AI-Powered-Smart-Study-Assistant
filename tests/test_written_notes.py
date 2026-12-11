@@ -2,6 +2,7 @@ import importlib
 import os
 import unittest
 from contextlib import closing
+from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,6 +12,27 @@ import pymupdf
 from flask import template_rendered
 
 import database
+
+
+class MaterialForms(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.forms = {}
+        self.current_form = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "form":
+            self.current_form = attributes.get("id")
+            if self.current_form:
+                self.forms[self.current_form] = (attributes, {})
+        elif self.current_form and tag in {"input", "textarea"} and attributes.get("name"):
+            self.forms[self.current_form][1][attributes["name"]] = attributes
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.current_form = None
 
 
 class WrittenNotesTests(unittest.TestCase):
@@ -76,6 +98,58 @@ class WrittenNotesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("PDF uploaded successfully!", response.get_data(as_text=True))
         return self.query("SELECT * FROM materials WHERE filename = 'lecture.pdf'")[0]
+
+    def test_rendered_material_forms_save_and_reopen_a_pdf_and_note(self):
+        page = self.client.get(self.materials_path)
+        self.assertEqual(page.status_code, 200)
+        forms = MaterialForms(page.get_data(as_text=True)).forms
+        note_form, note_fields = forms["textNoteForm"]
+        pdf_form, pdf_fields = forms["pdfUploadForm"]
+
+        for form in (note_form, pdf_form):
+            self.assertEqual(form["action"], self.materials_path)
+            self.assertEqual(form["method"].lower(), "post")
+        self.assertEqual(note_fields["material_type"]["value"], "text")
+        self.assertEqual(note_fields["note_title"]["maxlength"], "100")
+        self.assertEqual(note_fields["note_content"]["maxlength"], "100000")
+        self.assertEqual(pdf_fields["pdf_file"]["type"], "file")
+
+        saved_note = self.client.post(note_form["action"], data={
+            "csrf_token": note_fields["csrf_token"]["value"],
+            "material_type": note_fields["material_type"]["value"],
+            "note_title": self.note_title,
+            "note_content": self.note_content,
+        }, follow_redirects=True)
+        self.assertEqual(saved_note.status_code, 200)
+        self.assertIn("Written note saved successfully!", saved_note.get_data(as_text=True))
+
+        pdf_bytes = self.make_pdf()
+        saved_pdf = self.client.post(pdf_form["action"], data={
+            "csrf_token": pdf_fields["csrf_token"]["value"],
+            "pdf_file": (BytesIO(pdf_bytes), "lecture.pdf"),
+        }, follow_redirects=True)
+        self.assertEqual(saved_pdf.status_code, 200)
+        listing = saved_pdf.get_data(as_text=True)
+        self.assertIn("PDF uploaded successfully!", listing)
+        self.assertIn("View Full Note", listing)
+        self.assertIn("View Original PDF", listing)
+
+        materials = {row["filename"]: row["id"] for row in self.query(
+            "SELECT id, filename FROM materials WHERE course_id = ?", (1,),
+        )}
+        self.assertEqual(set(materials), {self.note_title, "lecture.pdf"})
+        for name, mime_type, content in (
+            (self.note_title, "text/plain", self.note_content.encode("utf-8")),
+            ("lecture.pdf", "application/pdf", pdf_bytes),
+        ):
+            with self.subTest(material=name):
+                url = f"/materials/view/{materials[name]}"
+                self.assertIn(f'href="{url}"', listing)
+                opened = self.client.get(url)
+                self.addCleanup(opened.close)
+                self.assertEqual(opened.status_code, 200)
+                self.assertEqual(opened.mimetype, mime_type)
+                self.assertEqual(opened.data, content)
 
     def test_note_is_saved_to_its_course_and_reopens_as_utf8_text(self):
         contexts = []
