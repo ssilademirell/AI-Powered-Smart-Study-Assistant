@@ -1992,7 +1992,19 @@ def summary(material_id):
 
         try:
 
-            if len(material["content"]) > 100000:
+            content = (material["content"] or "").strip()
+
+            if not content:
+                flash(
+                    "The study material is empty.",
+                    "error"
+                )
+                return redirect(url_for(
+                    "summary",
+                    material_id=material_id
+                ))
+
+            if len(content) > 100000:
 
                 flash(
                     "This document is too long for a single summary.",
@@ -2005,7 +2017,7 @@ def summary(material_id):
                 ))
 
             result = generate_summary(
-                material["content"],
+                content,
                 language
             )
 
