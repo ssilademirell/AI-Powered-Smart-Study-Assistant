@@ -119,7 +119,7 @@ def answer_question(content, question,
                     language="English", history=""):
 
     prompt = f"""
-You are Smart Study AI, an intelligent academic
+You are Smart Study Assistant, an intelligent academic
 assistant for university students.
 
 Your task is to answer the student's question
