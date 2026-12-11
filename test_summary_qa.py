@@ -37,4 +37,38 @@ assert answer.strip(), "Answer is empty"
 
 print(answer)
 
-print("\nBasic response tests completed.")
+# Test follow-up question with conversation history
+print("\nTesting follow-up question...")
+
+history = f"Student: {question}\nAssistant: {answer}"
+
+follow_up_question = "Peki COMMIT komutundan farkı nedir?"
+
+follow_up_answer = answer_question(
+    content,
+    follow_up_question,
+    language="Turkish",
+    history=history
+)
+
+assert follow_up_answer.strip(), "Follow-up answer is empty"
+
+print(follow_up_answer)
+
+
+# Test a question outside the course material
+print("\nTesting out-of-document question...")
+
+outside_question = "Bu dersin öğretmeninin adı nedir?"
+
+outside_answer = answer_question(
+    content,
+    outside_question,
+    language="Turkish"
+)
+
+assert outside_answer.strip(), "Answer is empty"
+
+print(outside_answer)
+
+print("\nAll response tests completed.")
