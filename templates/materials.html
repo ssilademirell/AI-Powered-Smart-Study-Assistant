@@ -1,0 +1,399 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Study Materials | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <a href="/courses" class="material-back">
+            ← Back to My Courses
+        </a>
+
+        <header class="dashboard-header">
+
+            <div>
+
+                <h1>{{ course['name'] }}</h1>
+
+                <p>
+                    {{ course['code'] }} — Study Materials
+                </p>
+
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endwith %}
+
+        <section class="upload-section">
+
+            <div class="upload-icon">📂</div>
+
+            <span class="label">
+                STUDY MATERIALS
+            </span>
+
+            <h2>Upload Course Material</h2>
+
+            <p>
+                Upload your PDF lecture notes to prepare
+                them for AI-powered learning.
+            </p>
+
+            <form id="pdfUploadForm"
+                  action="{{ url_for('materials', course_id=course['id']) }}"
+                  method="POST"
+                  enctype="multipart/form-data">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <input type="file"
+                       id="pdf_file"
+                       name="pdf_file"
+                       accept=".pdf,application/pdf"
+                       required>
+
+                <p class="upload-info">
+
+                    PDF files only · Maximum 10 MB
+                    · Maximum 200 pages
+
+                </p>
+
+                <button type="submit"
+                        id="uploadPdfButton">
+
+                    Upload PDF
+
+                </button>
+
+                <p id="uploadStatus"
+                   style="display: none;
+                          margin-top: 15px;
+                          color: #7658cd;">
+
+                    Uploading and processing your PDF...
+
+                </p>
+
+            </form>
+
+        </section>
+
+        <div class="course-heading">
+
+            <h2>Your Study Materials</h2>
+
+            <span>
+                {{ materials | length }} Files
+            </span>
+
+        </div>
+
+        <section class="materials-list">
+
+            {% for material in materials %}
+
+                <article class="material-card">
+
+                    <div class="material-header">
+
+                        <div class="pdf-icon">
+                            PDF
+                        </div>
+
+                        <div>
+
+                            <h3>
+                                {{ material['filename'] }}
+                            </h3>
+
+                            <p>
+
+                                {{ material['page_count'] }} Pages
+                                · {{ material['uploaded_at'] }}
+
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <span class="material-status">
+
+                        ✓ Text extracted successfully
+
+                    </span>
+
+                    <details class="text-preview">
+
+                        <summary>
+
+                            Read Full Extracted Text
+
+                        </summary>
+
+                        <pre>{{ material['preview'] }}</pre>
+
+                    </details>
+
+                    <div class="material-actions">
+
+                        <a class="view-pdf-button"
+                           href="{{ url_for('view_material', material_id=material['id']) }}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+
+                            View Original PDF
+
+                        </a>
+
+                        <a class="view-pdf-button"
+                           href="{{ url_for('summary', material_id=material['id']) }}">
+
+                            Generate Summary
+
+                        </a>
+
+                        <a class="view-pdf-button"
+                           href="{{ url_for('quizzes_home', material_id=material['id']) }}">
+
+                            Quick Practice
+
+                        </a>
+
+                        <a class="view-pdf-button"
+                           href="{{ url_for('assistant', material_id=material['id']) }}">
+
+                            Ask AI
+
+                        </a>
+
+                        <form method="POST"
+                              class="delete-form"
+                              action="{{ url_for('delete_material', material_id=material['id']) }}"
+                              onsubmit="return confirm('Are you sure you want to delete this PDF?');">
+
+                            <input type="hidden"
+                                   name="csrf_token"
+                                   value="{{ csrf_token() }}">
+
+                            <button type="submit"
+                                    class="delete-button">
+
+                                Delete
+
+                            </button>
+
+                        </form>
+
+                    </div>
+
+                </article>
+
+            {% else %}
+
+                <div class="empty-state">
+
+                    <h3>No materials uploaded yet</h3>
+
+                    <p>
+                        Upload your first PDF to get started.
+                    </p>
+
+                </div>
+
+            {% endfor %}
+
+        </section>
+
+    </main>
+
+   
+
+<script>
+
+    const uploadForm =
+        document.getElementById("pdfUploadForm");
+
+    const pdfInput =
+        document.getElementById("pdf_file");
+
+    const uploadButton =
+        document.getElementById("uploadPdfButton");
+
+    const uploadStatus =
+        document.getElementById("uploadStatus");
+
+    uploadForm.addEventListener("submit", async function (event) {
+
+        event.preventDefault();
+
+        if (uploadButton.disabled) return;
+
+        const file = pdfInput.files[0];
+
+        if (!file) {
+            alert("Please select a PDF file.");
+            return;
+        }
+
+        if (!file.name.toLowerCase().endsWith(".pdf")) {
+            alert("Only PDF files are allowed.");
+            return;
+        }
+
+        if (file.size > 10 * 1024 * 1024) {
+            alert("Maximum file size is 10 MB.");
+            return;
+        }
+
+        uploadButton.disabled = true;
+        uploadButton.textContent = "Uploading...";
+
+        uploadStatus.style.display = "block";
+        uploadStatus.style.color = "#7658cd";
+        uploadStatus.textContent = "Reading PDF...";
+
+        try {
+
+            const buffer = await file.arrayBuffer();
+
+            const formData = new FormData();
+
+            formData.append(
+                "csrf_token",
+                uploadForm.querySelector(
+                    '[name="csrf_token"]'
+                ).value
+            );
+
+            formData.append(
+                "pdf_file",
+                new Blob(
+                    [buffer],
+                    { type: "application/pdf" }
+                ),
+                file.name
+            );
+
+            uploadStatus.textContent =
+                "Uploading PDF to server...";
+
+            const response = await fetch(
+                uploadForm.action,
+                {
+                    method: "POST",
+                    body: formData,
+                    credentials: "same-origin"
+                }
+            );
+
+            const html = await response.text();
+
+            if (!response.ok) {
+                throw new Error(
+                    "Server returned HTTP " + response.status
+                );
+            }
+
+            const parser = new DOMParser();
+
+            const page = parser.parseFromString(
+                html,
+                "text/html"
+            );
+
+            const success = page.querySelector(
+                ".alert.success"
+            );
+
+            const failure = page.querySelector(
+                ".alert.error"
+            );
+
+            if (success) {
+
+                uploadStatus.style.color = "#269563";
+
+                uploadStatus.textContent =
+                    success.textContent.trim();
+
+                setTimeout(function () {
+                    window.location.reload();
+                }, 1500);
+
+            } else if (failure) {
+
+                uploadStatus.style.color = "#d34b4b";
+
+                uploadStatus.textContent =
+                    failure.textContent.trim();
+
+            } else {
+
+                uploadStatus.style.color = "#d34b4b";
+
+                uploadStatus.textContent =
+                    "Upload result could not be confirmed.";
+
+            }
+
+        } catch (error) {
+
+            console.error(error);
+
+            uploadStatus.style.color = "#d34b4b";
+
+            uploadStatus.textContent =
+                "Upload failed: " + error.message;
+
+        } finally {
+
+            uploadButton.disabled = false;
+            uploadButton.textContent = "Upload PDF";
+
+        }
+
+    });
+
+</script>
+
+ 
+
+</body>
+
+</html>

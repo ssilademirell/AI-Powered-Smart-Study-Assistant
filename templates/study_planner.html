@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Study Planner | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/study_planner.css') }}">
+
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Study Planner</h1>
+                <p>Organize your time. Achieve your goals.</p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        <!-- NOTIFICATIONS -->
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                {% if category == "planner_completed" %}
+
+                    <div class="sp-celebration"
+                         id="completionCelebration">
+
+                        🎉 {{ message }}
+
+                    </div>
+
+                {% else %}
+
+                    <div class="alert {{ category }}">
+                        {{ message }}
+                    </div>
+
+                {% endif %}
+
+            {% endfor %}
+
+        {% endwith %}
+
+
+        <!-- HERO -->
+
+        <section class="hero">
+
+            <span>SMART STUDY SCHEDULE</span>
+
+            <h2>Plan Your Success</h2>
+
+            <p>
+                Build a personalized, topic-based study
+                schedule and track your learning progress.
+            </p>
+
+        </section>
+
+
+        <!-- CREATE PLAN -->
+
+        <section class="sp-panel">
+
+            <h2>Create Study Plan</h2>
+
+            <p class="sp-description">
+
+                Your remaining Study Tracker topics will
+                be organized according to your available
+                study time and exam date.
+
+            </p>
+
+            {% if courses %}
+
+                <form method="POST"
+                      id="createPlanForm"
+                      action="{{ url_for('planner.planner_home') }}">
+
+                    <input type="hidden"
+                           name="csrf_token"
+                           value="{{ csrf_token() }}">
+
+                    <div class="sp-form-grid">
+
+                        <div class="sp-form-group">
+
+                            <label for="courseId">
+                                Select Course
+                            </label>
+
+                            <select name="course_id"
+                                    id="courseId"
+                                    required>
+
+                                {% for course in courses %}
+
+                                    <option value="{{ course['id'] }}">
+
+                                        {{ course['code'] }}
+                                        — {{ course['name'] }}
+
+                                    </option>
+
+                                {% endfor %}
+
+                            </select>
+
+                        </div>
+
+                        <div class="sp-form-group">
+
+                            <label for="examDate">
+                                Exam Date
+                            </label>
+
+                            <input type="date"
+                                   name="exam_date"
+                                   id="examDate"
+                                   min="{{ tomorrow }}"
+                                   max="{{ max_date }}"
+                                   required>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- DAILY STUDY TIME -->
+
+                    <fieldset class="sp-time-fieldset">
+
+                        <legend>Daily Study Time</legend>
+
+                        <div class="sp-time-options">
+
+                            {% for minutes in [30, 60, 90, 120, 180] %}
+
+                                <label class="sp-time-option">
+
+                                    <input type="radio"
+                                           name="daily_minutes"
+                                           value="{{ minutes }}"
+
+                                           {% if minutes == 60 %}
+                                               checked
+                                           {% endif %}>
+
+                                    <span>
+
+                                        {% if minutes == 30 %}
+                                            30 min
+                                        {% elif minutes == 60 %}
+                                            1 hour
+                                        {% elif minutes == 90 %}
+                                            1.5 hours
+                                        {% elif minutes == 120 %}
+                                            2 hours
+                                        {% else %}
+                                            3 hours
+                                        {% endif %}
+
+                                    </span>
+
+                                </label>
+
+                            {% endfor %}
+
+                        </div>
+
+                    </fieldset>
+
+
+                    <!-- STUDY TIME INFORMATION -->
+
+                    <div class="sp-info">
+
+                        <span>💡</span>
+
+                        <p id="studyTimeInfo">
+
+                            Approximately 2 topics per day,
+                            with 30 minutes for each topic.
+
+                        </p>
+
+                    </div>
+
+                    <button type="submit"
+                            class="sp-primary-button"
+                            id="createPlanButton">
+
+                        ✨ Generate Study Plan
+
+                    </button>
+
+                </form>
+
+            {% else %}
+
+                <div class="sp-empty">
+
+                    <div class="sp-empty-icon">📚</div>
+
+                    <h3>No courses yet</h3>
+
+                    <p>
+                        Add a course before creating a study plan.
+                    </p>
+
+                    <a href="/courses"
+                       class="sp-link">
+
+                        Go to My Courses
+
+                    </a>
+
+                </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <!-- SAVED PLANS -->
+
+        {% if plans %}
+
+            <section class="sp-panel">
+
+                <div class="sp-section-heading">
+
+                    <h2>My Study Plans</h2>
+
+                    <span class="sp-plan-count">
+
+                        {{ plans | length }} saved
+
+                    </span>
+
+                </div>
+
+                <form method="GET"
+                      action="{{ url_for('planner.planner_home') }}">
+
+                    <select name="plan_id"
+                            class="sp-plan-select"
+                            onchange="this.form.submit()">
+
+                        {% for plan in plans %}
+
+                            <option value="{{ plan['id'] }}"
+
+                                {% if selected_plan and
+                                    selected_plan['id'] == plan['id'] %}
+
+                                    selected
+
+                                {% endif %}>
+
+                                {{ plan['course_name'] }}
+                                — Exam: {{ plan['exam_date'] }}
+                                ({{ plan['completed_count'] }}/{{ plan['task_count'] }})
+
+                            </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </form>
+
+            </section>
+
+        {% endif %}
+
+
+        {% if selected_plan %}
+
+            <!-- STATISTICS -->
+
+            <section class="sp-stats-grid">
+
+                <div class="sp-stat">
+
+                    <span>Days Until Exam</span>
+
+                    <strong>{{ days_left }}</strong>
+
+                </div>
+
+                <div class="sp-stat">
+
+                    <span>Total Tasks</span>
+
+                    <strong>{{ total_tasks }}</strong>
+
+                </div>
+
+                <div class="sp-stat">
+
+                    <span>Completed</span>
+
+                    <strong class="sp-green">
+
+                        {{ completed_tasks }}
+
+                    </strong>
+
+                </div>
+
+                <div class="sp-stat">
+
+                    <span>Remaining</span>
+
+                    <strong class="sp-orange">
+
+                        {{ remaining_tasks }}
+
+                    </strong>
+
+                </div>
+
+            </section>
+
+
+            <!-- STUDY PROGRESS -->
+
+            <section class="sp-panel">
+
+                <div class="sp-section-heading">
+
+                    <div>
+
+                        <h2>Your Study Progress</h2>
+
+                        <p class="sp-description">
+
+                            {{ selected_plan['course_name'] }}
+
+                        </p>
+
+                    </div>
+
+                    <strong class="sp-percentage">
+
+                        {{ progress }}%
+
+                    </strong>
+
+                </div>
+
+                <div class="sp-progress-track">
+
+                    <div class="sp-progress-bar"
+                         id="studyPlanProgress"
+                         data-progress="{{ progress }}">
+
+                    </div>
+
+                </div>
+
+                <p class="sp-progress-text">
+
+                    {{ completed_tasks }} of
+                    {{ total_tasks }}
+                    study tasks completed.
+
+                </p>
+
+                {% if total_tasks and progress == 100 %}
+
+                    <div class="sp-success">
+
+                        <div class="sp-trophy">🏆</div>
+
+                        <h3>Congratulations!</h3>
+
+                        <p>
+                            You have completed your study plan.
+                            You are ready for your next challenge!
+                        </p>
+
+                    </div>
+
+                {% endif %}
+
+            </section>
+
+
+            <!-- DAILY STUDY SCHEDULE -->
+
+            <section class="sp-panel">
+
+                <div class="sp-section-heading">
+
+                    <div>
+
+                        <h2>Your Study Schedule</h2>
+
+                        <p class="sp-description">
+
+                            Exam: {{ selected_plan['exam_date'] }}
+
+                            • Daily limit:
+                            {{ selected_plan['daily_minutes'] }} min
+
+                        </p>
+
+                    </div>
+
+                    <form method="POST"
+                          class="sp-delete-form"
+                          action="{{ url_for(
+                              'planner.delete_plan',
+                              plan_id=selected_plan['id']
+                          ) }}">
+
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
+                        <button type="submit"
+                                class="sp-delete-button">
+
+                            Delete Plan
+
+                        </button>
+
+                    </form>
+
+                </div>
+
+
+                <!-- GROUP TOPICS BY DAY -->
+
+                {% for day in days %}
+
+                    <section class="sp-day-card
+                        {% if day['all_completed'] %}
+                            sp-day-completed
+                        {% endif %}">
+
+                        <div class="sp-day-header">
+
+                            <div>
+
+                                <div class="sp-day-title">
+
+                                    📅 Day {{ loop.index }}
+
+                                    {% if day['date'] == today %}
+
+                                        <span class="sp-today">
+                                            Today
+                                        </span>
+
+                                    {% elif day['date'] < today
+                                            and not day['all_completed'] %}
+
+                                        <span class="sp-overdue">
+                                            Overdue
+                                        </span>
+
+                                    {% endif %}
+
+                                </div>
+
+                                <p class="sp-day-date">
+
+                                    {{ day['formatted_date'] }}
+
+                                </p>
+
+                            </div>
+
+                            <div class="sp-day-details">
+
+                                <span>
+
+                                    {{ day['duration'] }} min
+
+                                </span>
+
+                                <span>
+
+                                    {{ day['completed'] }}/{{ day['total'] }}
+
+                                    completed
+
+                                </span>
+
+                            </div>
+
+                        </div>
+
+
+                        <!-- INDIVIDUAL TOPICS -->
+
+                        <div class="sp-task-list">
+
+                            {% for task in day['tasks'] %}
+
+                                <article class="sp-task
+
+                                    {% if task['completed'] %}
+                                        sp-task-completed
+                                    {% endif %}"
+
+                                    id="task-{{ task['id'] }}">
+
+                                    <form method="POST"
+                                          class="sp-toggle-form"
+                                          action="{{ url_for(
+                                              'planner.toggle_task',
+                                              task_id=task['id']
+                                          ) }}">
+
+                                        <input type="hidden"
+                                               name="csrf_token"
+                                               value="{{ csrf_token() }}">
+
+                                        <input type="checkbox"
+                                               name="completed"
+                                               value="1"
+                                               class="sp-checkbox"
+
+                                               aria-label="Mark {{ task['title'] }} completed"
+
+                                               {% if task['completed'] %}
+                                                   checked
+                                               {% endif %}
+
+                                               onchange="savePlannerPosition(this)">
+
+                                    </form>
+
+                                    <div class="sp-task-content">
+
+                                        <h3 class="sp-task-title">
+
+                                            {{ task['title'] }}
+
+                                        </h3>
+
+                                        <span class="sp-task-time">
+
+                                            ⏱ {{ task['duration'] }} min
+
+                                        </span>
+
+                                    </div>
+
+                                    {% if task['completed'] %}
+
+                                        <span class="sp-completed-label">
+
+                                            ✓ Completed
+
+                                        </span>
+
+                                    {% else %}
+
+                                        <span class="sp-pending-label">
+
+                                            To Study
+
+                                        </span>
+
+                                    {% endif %}
+
+                                </article>
+
+                            {% endfor %}
+
+                        </div>
+
+                        {% if day['all_completed'] %}
+
+                            <div class="sp-day-success">
+
+                                🎉 All tasks for this day completed!
+
+                            </div>
+
+                        {% endif %}
+
+                    </section>
+
+                {% endfor %}
+
+            </section>
+
+        {% else %}
+
+            <section class="sp-panel sp-empty">
+
+                <div class="sp-empty-icon">📅</div>
+
+                <h3>No study plan yet</h3>
+
+                <p>
+                    Choose your course, exam date
+                    and daily study time to create
+                    your first study plan.
+                </p>
+
+                <a href="/study-tracker"
+                   class="sp-link">
+
+                    View Study Tracker
+
+                </a>
+
+            </section>
+
+        {% endif %}
+
+    </main>
+
+
+    <!-- CONFETTI CANVAS -->
+
+    <canvas id="confettiCanvas"
+            aria-hidden="true">
+
+    </canvas>
+
+
+    <script>
+
+        // ==================================
+        // PRESERVE SCROLL POSITION
+        // ==================================
+
+        function savePlannerPosition(checkbox) {
+
+            try {
+
+                sessionStorage.setItem(
+                    "plannerScroll",
+                    String(window.scrollY)
+                );
+
+            } catch (error) {
+
+                console.error(error);
+
+            }
+
+            checkbox.form.submit();
+
+        }
+
+
+        window.addEventListener("load", function () {
+
+            try {
+
+                const position =
+                    sessionStorage.getItem("plannerScroll");
+
+                if (position !== null) {
+
+                    window.scrollTo(
+                        0,
+                        Number(position)
+                    );
+
+                    sessionStorage.removeItem(
+                        "plannerScroll"
+                    );
+
+                }
+
+            } catch (error) {
+
+                console.error(error);
+
+            }
+
+        });
+
+
+        // ==================================
+        // STUDY TIME INFORMATION
+        // ==================================
+
+        const timeOptions =
+            document.querySelectorAll(
+                'input[name="daily_minutes"]'
+            );
+
+        function updateTimeInformation() {
+
+            const selected =
+                document.querySelector(
+                    'input[name="daily_minutes"]:checked'
+                );
+
+            const information =
+                document.getElementById("studyTimeInfo");
+
+            if (!selected || !information) return;
+
+            const minutes = Number(selected.value);
+
+            const topics = Math.floor(minutes / 30);
+
+            information.textContent =
+                "Approximately " +
+                topics +
+                (topics === 1 ? " topic" : " topics") +
+                " per day, with 30 minutes per topic. " +
+                "The schedule will adjust to your exam date.";
+
+        }
+
+        timeOptions.forEach(function (option) {
+
+            option.addEventListener(
+                "change",
+                updateTimeInformation
+            );
+
+        });
+
+        updateTimeInformation();
+
+
+        // ==================================
+        // UPDATE PROGRESS BAR
+        // ==================================
+
+        const progressBar =
+            document.getElementById(
+                "studyPlanProgress"
+            );
+
+        if (progressBar) {
+
+            progressBar.style.width =
+                progressBar.dataset.progress + "%";
+
+        }
+
+
+        // ==================================
+        // CREATE STUDY PLAN
+        // ==================================
+
+        const createForm =
+            document.getElementById("createPlanForm");
+
+        const createButton =
+            document.getElementById("createPlanButton");
+
+        if (createForm && createButton) {
+
+            createForm.addEventListener(
+                "submit",
+                function () {
+
+                    createButton.disabled = true;
+
+                    createButton.textContent =
+                        "Generating study plan...";
+
+                }
+            );
+
+            window.addEventListener(
+                "pageshow",
+                function () {
+
+                    createButton.disabled = false;
+
+                    createButton.textContent =
+                        "✨ Generate Study Plan";
+
+                }
+            );
+
+        }
+
+
+        // ==================================
+        // DELETE PLAN CONFIRMATION
+        // ==================================
+
+        document.querySelectorAll(
+            ".sp-delete-form"
+        ).forEach(function (form) {
+
+            form.addEventListener(
+                "submit",
+                function (event) {
+
+                    if (!confirm("Delete this study plan?")) {
+
+                        event.preventDefault();
+
+                    }
+
+                }
+            );
+
+        });
+
+
+        // ==================================
+        // CONFETTI ANIMATION
+        // ==================================
+
+        function launchConfetti(bigCelebration = false) {
+
+            if (
+                window.matchMedia(
+                    "(prefers-reduced-motion: reduce)"
+                ).matches
+            ) {
+                return;
+            }
+
+            const canvas =
+                document.getElementById(
+                    "confettiCanvas"
+                );
+
+            if (!canvas) return;
+
+            const ctx = canvas.getContext("2d");
+
+            if (!ctx) return;
+
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = [
+                "#7658cd",
+                "#aa93ed",
+                "#ffcf5c",
+                "#45c98b",
+                "#ff8fab",
+                "#64b5f6",
+                "#ff9f43"
+            ];
+
+            const particles = [];
+
+            const count = bigCelebration ? 280 : 150;
+
+            const duration = bigCelebration ? 3500 : 2300;
+
+            for (let i = 0; i < count; i++) {
+
+                const angle = Math.random() * Math.PI * 2;
+
+                const speed = 3 + Math.random() * 9;
+
+                particles.push({
+
+                    x: canvas.width / 2,
+
+                    y: canvas.height * 0.45,
+
+                    vx: Math.cos(angle) * speed,
+
+                    vy: Math.sin(angle) * speed - 5,
+
+                    size: 5 + Math.random() * 7,
+
+                    rotation: Math.random() * Math.PI * 2,
+
+                    rotationSpeed:
+                        (Math.random() - 0.5) * 0.25,
+
+                    color:
+                        colors[
+                            Math.floor(
+                                Math.random() * colors.length
+                            )
+                        ]
+
+                });
+
+            }
+
+            const start = performance.now();
+
+            let lastTime = start;
+
+            canvas.style.display = "block";
+
+            function animate(now) {
+
+                const elapsed = now - start;
+
+                const delta = Math.min(
+                    (now - lastTime) / 16.67,
+                    2
+                );
+
+                lastTime = now;
+
+                ctx.clearRect(
+                    0,
+                    0,
+                    canvas.width,
+                    canvas.height
+                );
+
+                particles.forEach(function (particle) {
+
+                    particle.x += particle.vx * delta;
+
+                    particle.y += particle.vy * delta;
+
+                    particle.vy += 0.15 * delta;
+
+                    particle.vx *= Math.pow(0.99, delta);
+
+                    particle.rotation +=
+                        particle.rotationSpeed * delta;
+
+                    ctx.save();
+
+                    ctx.translate(
+                        particle.x,
+                        particle.y
+                    );
+
+                    ctx.rotate(particle.rotation);
+
+                    ctx.globalAlpha = Math.max(
+                        0,
+                        Math.min(
+                            1,
+                            (duration - elapsed) / 700
+                        )
+                    );
+
+                    ctx.fillStyle = particle.color;
+
+                    ctx.fillRect(
+                        -particle.size / 2,
+                        -particle.size / 2,
+                        particle.size,
+                        particle.size * 1.5
+                    );
+
+                    ctx.restore();
+
+                });
+
+                if (elapsed < duration) {
+
+                    requestAnimationFrame(animate);
+
+                } else {
+
+                    ctx.clearRect(
+                        0,
+                        0,
+                        canvas.width,
+                        canvas.height
+                    );
+
+                    canvas.style.display = "none";
+
+                }
+
+            }
+
+            requestAnimationFrame(animate);
+
+        }
+
+
+        // ==================================
+        // CELEBRATE SUCCESSFUL COMPLETION
+        // ==================================
+
+        const celebration =
+            document.getElementById(
+                "completionCelebration"
+            );
+
+        if (celebration) {
+
+            window.addEventListener(
+                "load",
+                function () {
+
+                    const allCompleted =
+                        progressBar &&
+                        Number(
+                            progressBar.dataset.progress
+                        ) === 100;
+
+                    launchConfetti(allCompleted);
+
+                    setTimeout(function () {
+
+                        celebration.classList.add(
+                            "sp-celebration-hide"
+                        );
+
+                        setTimeout(function () {
+
+                            celebration.remove();
+
+                        }, 400);
+
+                    }, 3000);
+
+                }
+            );
+
+        }
+
+    </script>
+
+</body>
+
+</html>

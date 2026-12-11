@@ -1,0 +1,182 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Quiz Results | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Quiz Results</h1>
+                <p>{{ quiz['filename'] }}</p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        <section class="quiz-result-hero">
+
+            <span class="label">QUIZ COMPLETED</span>
+
+            <h2>
+                {% if percentage >= 80 %}
+                    Excellent Work!
+                {% elif percentage >= 60 %}
+                    Well Done!
+                {% else %}
+                    Keep Practicing!
+                {% endif %}
+            </h2>
+
+            <div class="quiz-result-score">
+                {{ percentage }}%
+            </div>
+
+            <p>
+                You answered {{ quiz['score'] }}
+                out of {{ quiz['question_count'] }}
+                questions correctly.
+            </p>
+
+            <a class="view-pdf-button"
+               href="/quizzes">
+                Create Another Quiz
+            </a>
+
+        </section>
+
+        <section class="statistics">
+
+            <div class="stat-card">
+
+                <p>Total Questions</p>
+                <h2>{{ quiz['question_count'] }}</h2>
+
+            </div>
+
+            <div class="stat-card">
+
+                <p>Correct Answers</p>
+
+                <h2 class="correct-score">
+                    {{ quiz['score'] }}
+                </h2>
+
+            </div>
+
+            <div class="stat-card">
+
+                <p>Incorrect Answers</p>
+
+                <h2 class="incorrect-score">
+                    {{ quiz['question_count'] - quiz['score'] }}
+                </h2>
+
+            </div>
+
+        </section>
+
+        <h2>Review Your Answers</h2>
+
+        {% for result in results %}
+
+            <article class="quiz-question">
+
+                <div class="course-heading">
+
+                    <span class="label">
+                        QUESTION {{ loop.index }}
+                    </span>
+
+                    {% if result['is_correct'] %}
+
+                        <span class="answer-badge correct">
+                            Correct
+                        </span>
+
+                    {% else %}
+
+                        <span class="answer-badge incorrect">
+                            Incorrect
+                        </span>
+
+                    {% endif %}
+
+                </div>
+
+                <h3>{{ result['question'] }}</h3>
+
+                {% for option in result['options'] %}
+
+                    <div class="review-option
+                        {% if loop.index0 == result['correct'] %}
+                            correct-option
+                        {% elif loop.index0 == result['selected'] %}
+                            incorrect-option
+                        {% endif %}">
+
+                        <strong>
+                            {{ ['A', 'B', 'C', 'D'][loop.index0] }}.
+                        </strong>
+
+                        {{ option }}
+
+                        {% if loop.index0 == result['correct'] %}
+
+                            <span> — Correct Answer</span>
+
+                        {% endif %}
+
+                        {% if loop.index0 == result['selected'] %}
+
+                            <span> — Your Answer</span>
+
+                        {% endif %}
+
+                    </div>
+
+                {% endfor %}
+
+                <div class="answer-explanation">
+
+                    <strong>Explanation</strong>
+
+                    <p>{{ result['explanation'] }}</p>
+
+                </div>
+
+            </article>
+
+        {% endfor %}
+
+        <p class="ai-notice">
+            Questions and answer explanations are AI-generated.
+            Verify important information using your original
+            course materials.
+        </p>
+
+        <a href="/dashboard" class="view-pdf-button">
+            Back to Dashboard
+        </a>
+
+    </main>
+
+</body>
+</html>

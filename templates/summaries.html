@@ -1,0 +1,178 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Summaries | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Smart Summaries</h1>
+                <p>Create and review your AI-powered study summaries.</p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        <section class="hero">
+
+            <span>AI-POWERED LEARNING</span>
+
+            <h2>Understand More, Study Less</h2>
+
+            <p>
+                Transform your lecture notes into clear,
+                organized and personalized summaries.
+            </p>
+
+        </section>
+
+        <section class="statistics">
+
+            <div class="stat-card">
+                <p>Available Documents</p>
+                <h2>{{ materials | length }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Generated Summaries</p>
+                <h2>{{ summaries | length }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Supported Languages</p>
+                <h2>2</h2>
+            </div>
+
+        </section>
+
+        <h2>Create a New Summary</h2>
+
+        <section class="courses-grid">
+
+            {% for material in materials %}
+
+                <article class="course-card">
+
+                    <div class="pdf-icon">PDF</div>
+
+                    <h3>{{ material['filename'] }}</h3>
+
+                    <p>{{ material['course_name'] }}</p>
+
+                    <div class="course-materials">
+                        {{ material['page_count'] }} Pages
+                        · {{ material['summary_count'] }} Summaries
+                    </div>
+
+                    <div class="course-actions">
+
+                        <a class="material-link"
+                           href="{{ url_for('summary', material_id=material['id']) }}">
+                            Generate Summary
+                        </a>
+
+                    </div>
+
+                </article>
+
+            {% else %}
+
+                <div class="empty-state">
+
+                    <h3>No study materials yet</h3>
+
+                    <p>Upload a PDF to generate your first summary.</p>
+
+                    <a href="/courses" class="view-pdf-button">
+                        Go to My Courses
+                    </a>
+
+                </div>
+
+            {% endfor %}
+
+        </section>
+
+        <h2 class="saved-summary-heading">
+            Your Saved Summaries
+        </h2>
+
+        {% for summary in summaries %}
+
+            <article class="summary-result">
+
+                <div class="summary-result-header">
+
+                    <div>
+                        <span class="label">AI GENERATED SUMMARY</span>
+
+                        <h3>{{ summary['filename'] }}</h3>
+
+                        <p>
+                            {{ summary['course_name'] }}
+                            · {{ summary['language'] }}
+                            · {{ summary['created_at'] }}
+                        </p>
+                    </div>
+
+                    <button type="button"
+                            class="copy-summary-button"
+                            data-target="summary-{{ summary['id'] }}">
+                        Copy Summary
+                    </button>
+
+                </div>
+
+                <details class="text-preview">
+
+                    <summary>Read Full Summary</summary>
+
+                    <div class="summary-text"
+                         id="summary-{{ summary['id'] }}">{{ summary['content'] | trim }}</div>
+
+                </details>
+
+                <p class="ai-notice">
+                    AI-generated content may contain errors.
+                    Verify important information using your original
+                    course materials.
+                </p>
+
+            </article>
+
+        {% else %}
+
+            <div class="empty-state">
+
+                <h3>No summaries yet</h3>
+
+                <p>Create your first AI-powered summary above.</p>
+
+            </div>
+
+        {% endfor %}
+
+    </main>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+
+</body>
+</html>

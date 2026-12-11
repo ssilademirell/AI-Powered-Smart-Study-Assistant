@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Dashboard | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <!-- HEADER -->
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Dashboard</h1>
+                <p>Welcome back, {{ name }}!</p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+
+        <!-- NOTIFICATIONS -->
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endwith %}
+
+
+        <!-- WELCOME SECTION -->
+
+        <section class="dash-hero">
+
+            <span class="dash-hero-label">
+                YOUR PERSONAL STUDY ASSISTANT
+            </span>
+
+            <h2>Study Smarter, Not Harder.</h2>
+
+            <p>
+                Organize your courses, explore your study materials,
+                reinforce your knowledge and achieve your academic
+                goals with Smart Study AI.
+            </p>
+
+            <a href="{{ url_for('courses') }}"
+               class="dash-hero-button">
+
+                Get Started →
+
+            </a>
+
+        </section>
+
+
+        <!-- STATISTICS -->
+
+        <section class="dash-stat-grid">
+
+            <a href="/courses" class="dash-stat-card">
+
+                <span>My Courses</span>
+
+                <strong>
+                    {{ course_count | default(0) }}
+                </strong>
+
+                <small>Your registered courses</small>
+
+            </a>
+
+
+            <a href="/quizzes" class="dash-stat-card">
+
+                <span>Completed Quizzes</span>
+
+                <strong>
+                    {{ completed_quiz_count | default(0) }}
+                </strong>
+
+                <small>Practice sessions completed</small>
+
+            </a>
+
+
+            <a href="/flashcards" class="dash-stat-card">
+
+                <span>Flashcards</span>
+
+                <strong>
+                    {{ flashcard_count | default(0) }}
+                </strong>
+
+                <small>
+                    {{ mastered_flashcard_count | default(0) }}
+                    mastered
+                </small>
+
+            </a>
+
+
+            <a href="/study-planner" class="dash-stat-card">
+
+                <span>Study Plans</span>
+
+                <strong>
+                    {{ study_plan_count | default(0) }}
+                </strong>
+
+                <small>Your personalized schedules</small>
+
+            </a>
+
+        </section>
+
+
+        <!-- LEARNING PROGRESS -->
+
+        <section class="dash-progress-grid">
+
+            <!-- STUDY TRACKER PROGRESS -->
+
+            <div class="dash-progress-card">
+
+                <div class="dash-progress-header">
+
+                    <div>
+                        <h3>Study Tracker Progress</h3>
+
+                        <p>Track your learning journey.</p>
+                    </div>
+
+                    <strong>
+                        {{ study_progress | default(0) }}%
+                    </strong>
+
+                </div>
+
+                <div class="dash-progress-track">
+
+                    <div class="dash-progress-fill"
+                         data-progress="{{ study_progress | default(0) }}">
+
+                    </div>
+
+                </div>
+
+                <div class="dash-progress-footer">
+
+                    <span>
+                        {{ completed_topic_count | default(0) }}
+                        of
+                        {{ total_topic_count | default(0) }}
+                        topics completed
+                    </span>
+
+                    <a href="/study-tracker">
+                        View Tracker →
+                    </a>
+
+                </div>
+
+            </div>
+
+
+            <!-- STUDY PLANNER PROGRESS -->
+
+            <div class="dash-progress-card">
+
+                <div class="dash-progress-header">
+
+                    <div>
+                        <h3>Study Planner Progress</h3>
+
+                        <p>Stay on track with your schedule.</p>
+                    </div>
+
+                    <strong>
+                        {{ planner_progress | default(0) }}%
+                    </strong>
+
+                </div>
+
+                <div class="dash-progress-track">
+
+                    <div class="dash-progress-fill"
+                         data-progress="{{ planner_progress | default(0) }}">
+
+                    </div>
+
+                </div>
+
+                <div class="dash-progress-footer">
+
+                    <span>
+                        {{ completed_session_count | default(0) }}
+                        of
+                        {{ total_session_count | default(0) }}
+                        tasks completed
+                    </span>
+
+                    <a href="/study-planner">
+                        View Planner →
+                    </a>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- STUDY TOOLS -->
+
+        <div class="dash-section-heading">
+
+            <h2>AI Study Tools</h2>
+
+            <p>
+                Everything you need for a smarter study experience.
+            </p>
+
+        </div>
+
+
+        <section class="dash-tools-grid">
+
+            <!-- AI ASSISTANT -->
+
+            <article class="dash-tool-card">
+
+                <div class="dash-tool-icon">
+                    💬
+                </div>
+
+                <h3>AI Assistant</h3>
+
+                <p>
+                    Ask questions about your course materials
+                    and receive personalized AI-powered explanations.
+                </p>
+
+                <a href="/assistant"
+                   class="dash-tool-button">
+
+                    Start Chat
+
+                </a>
+
+            </article>
+
+
+            <!-- SMART SUMMARIES -->
+
+            <article class="dash-tool-card">
+
+                <div class="dash-tool-icon">
+                    📝
+                </div>
+
+                <h3>Smart Summaries</h3>
+
+                <p>
+                    Generate concise summaries of lecture notes
+                    and understand important concepts faster.
+                </p>
+
+                <a href="/summaries"
+                   class="dash-tool-button">
+
+                    View Summaries
+
+                </a>
+
+            </article>
+
+
+            <!-- QUICK PRACTICE -->
+
+            <article class="dash-tool-card">
+
+                <div class="dash-tool-icon">
+                    📋
+                </div>
+
+                <h3>Quick Practice</h3>
+
+                <p>
+                    Reinforce your knowledge with automatically
+                    generated quizzes and review your results.
+                </p>
+
+                <a href="/quizzes"
+                   class="dash-tool-button">
+
+                    Start Practice
+
+                </a>
+
+            </article>
+
+
+            <!-- STUDY TRACKER -->
+
+            <article class="dash-tool-card">
+
+                <div class="dash-tool-icon">
+                    ✅
+                </div>
+
+                <h3>Study Tracker</h3>
+
+                <p>
+                    Automatically extract topics from your PDFs
+                    and track your learning progress.
+                </p>
+
+                <a href="/study-tracker"
+                   class="dash-tool-button">
+
+                    Track Progress
+
+                </a>
+
+            </article>
+
+
+            <!-- FLASHCARDS -->
+
+            <article class="dash-tool-card">
+
+                <div class="dash-tool-icon">
+                    📚
+                </div>
+
+                <h3>Flashcards</h3>
+
+                <p>
+                    Review important concepts with interactive
+                    flashcards and improve your active recall.
+                </p>
+
+                <a href="/flashcards"
+                   class="dash-tool-button">
+
+                    Start Flashcards
+
+                </a>
+
+            </article>
+
+
+            <!-- STUDY PLANNER -->
+
+            <article class="dash-tool-card">
+
+                <div class="dash-tool-icon">
+                    📅
+                </div>
+
+                <h3>Study Planner</h3>
+
+                <p>
+                    Create a personalized, topic-based study
+                    schedule according to your available time
+                    and exam date.
+                </p>
+
+                <a href="/study-planner"
+                   class="dash-tool-button">
+
+                    Create Study Plan
+
+                </a>
+
+            </article>
+
+
+            <!-- MY COURSES -->
+
+            <article class="dash-tool-card">
+
+                <div class="dash-tool-icon">
+                    🎓
+                </div>
+
+                <h3>My Courses</h3>
+
+                <p>
+                    Manage your courses, upload PDF documents
+                    and organize your study materials.
+                </p>
+
+                <a href="/courses"
+                   class="dash-tool-button">
+
+                    View Courses
+
+                </a>
+
+            </article>
+
+        </section>
+
+
+        <!-- FOOTER -->
+
+        <footer class="dash-footer">
+
+            <p>
+                Smart Study AI · Your Personal Study Assistant
+            </p>
+
+        </footer>
+
+    </main>
+
+
+    <script>
+
+        document.querySelectorAll(
+            ".dash-progress-fill"
+        ).forEach(function (bar) {
+
+            const progress = Math.min(
+                100,
+                Math.max(
+                    0,
+                    Number(bar.dataset.progress) || 0
+                )
+            );
+
+            requestAnimationFrame(function () {
+
+                bar.style.width = progress + "%";
+
+            });
+
+        });
+
+    </script>
+
+</body>
+
+</html>

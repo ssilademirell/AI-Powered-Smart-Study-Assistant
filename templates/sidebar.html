@@ -1,0 +1,92 @@
+<aside class="sidebar">
+
+    <div class="sidebar-logo">
+
+        <h2>Smart Study AI</h2>
+
+    </div>
+
+    <div class="sidebar-label">
+
+        WORKSPACE
+
+    </div>
+
+    <nav class="sidebar-menu">
+
+        <a href="/dashboard"
+           class="{% if request.path == '/dashboard' %}active{% endif %}">
+
+            Dashboard
+
+        </a>
+
+        <a href="/courses"
+           class="{% if request.path.startswith('/courses') %}active{% endif %}">
+
+            My Courses
+
+        </a>
+
+        <a href="/assistant"
+           class="{% if request.path.startswith('/assistant') %}active{% endif %}">
+
+            AI Assistant
+
+        </a>
+
+        <a href="/summaries"
+           class="{% if request.path.startswith('/summaries') or '/summary' in request.path %}active{% endif %}">
+
+            Summaries
+
+        </a>
+
+        <a href="/quizzes"
+           class="{% if request.path.startswith('/quizzes') %}active{% endif %}">
+
+            Quick Practice
+
+        </a>
+
+        <a href="/study-tracker"
+           class="{% if request.path.startswith('/study-tracker') %}active{% endif %}">
+
+            Study Tracker
+
+        </a>
+
+        <a href="/flashcards"
+           class="{% if request.path.startswith('/flashcards') %}active{% endif %}">
+
+            Flashcards
+
+        </a>
+
+        <a href="/study-planner"
+           class="{% if request.path.startswith('/study-planner') %}active{% endif %}">
+
+            Study Planner
+
+        </a>
+
+    </nav>
+
+    <form method="POST"
+          action="{{ url_for('logout') }}"
+          class="logout-form">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <button type="submit"
+                class="logout-button">
+
+            Sign Out
+
+        </button>
+
+    </form>
+
+</aside>

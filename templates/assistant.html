@@ -1,0 +1,306 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>AI Assistant | Smart Study AI</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    {% include 'sidebar.html' %}
+
+    <main class="main-content">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>AI Study Assistant</h1>
+                <p>Your personal learning companion.</p>
+            </div>
+
+            <div class="profile">
+                {{ name[0] | upper }}
+            </div>
+
+        </header>
+
+        {% with alerts = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in alerts %}
+
+                <div class="alert {{ category }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endwith %}
+
+        <section class="assistant-selection">
+
+            <span class="label">YOUR AI WORKSPACE</span>
+
+            <h2>Select Study Material</h2>
+
+            <div class="form-group">
+
+                <label for="materialSelect">
+                    Choose a document
+                </label>
+
+                <select id="materialSelect">
+
+                    <option value="">
+                        Select your PDF document
+                    </option>
+
+                    {% for item in materials %}
+
+                        <option
+                            value="{{ url_for('assistant', material_id=item['id']) }}"
+                            {% if material and material['id'] == item['id'] %}
+                                selected
+                            {% endif %}>
+
+                            {{ item['filename'] }}
+                            — {{ item['course_name'] }}
+
+                        </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+            {% if material %}
+
+                <div class="selected-document">
+
+                    <div class="pdf-icon">PDF</div>
+
+                    <div>
+
+                        <h3>{{ material['filename'] }}</h3>
+
+                        <p>
+                            {{ material['page_count'] }} Pages
+                            · {{ material['course_name'] }}
+                        </p>
+
+                        <span class="material-status">
+                            Ready for AI learning
+                        </span>
+
+                    </div>
+
+                </div>
+
+            {% endif %}
+
+        </section>
+
+        {% if material %}
+
+            <section class="chat-container">
+
+                <div class="chat-header">
+
+                    <div class="chat-brand">
+
+                        <div class="bot-avatar">AI</div>
+
+                        <div>
+                            <h3>Smart Study AI</h3>
+                            <p>Powered by Gemini</p>
+                        </div>
+
+                    </div>
+
+                    <form method="POST"
+                          class="delete-form"
+                          action="{{ url_for('clear_chat', material_id=material['id']) }}">
+
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
+                        <button type="submit"
+                                class="clear-chat-button">
+                            Clear Chat
+                        </button>
+
+                    </form>
+
+                </div>
+
+                <div class="chat-messages" id="chatMessages">
+
+                    <div class="ai-message-row">
+
+                        <div class="bot-avatar">AI</div>
+
+                        <div class="ai-message">
+
+                            <strong>Smart Study AI</strong>
+
+                            <p>
+                                Hello, {{ name }}!
+                                I am ready to help you study
+                                {{ material['filename'] }}.
+                                Ask me anything about your
+                                course material.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    {% for message in messages %}
+
+                        <div class="user-message-row">
+
+                            <div class="user-message">{{ message['question'] | trim }}</div>
+
+                        </div>
+
+                        <div class="ai-message-row">
+
+                            <div class="bot-avatar">AI</div>
+
+                            <div class="ai-message">
+
+                                <strong>Smart Study AI</strong>
+
+                                <div class="ai-answer">{{ message['answer'] | trim }}</div>
+
+                                <div class="message-date">
+                                    {{ message['created_at'] }}
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+                <div class="chat-bottom">
+
+                    <div class="quick-prompts">
+
+                        <button type="button"
+                                class="quick-prompt"
+                                data-prompt="Explain the main topics in simple terms.">
+                            Explain Simply
+                        </button>
+
+                        <button type="button"
+                                class="quick-prompt"
+                                data-prompt="Give me examples from this course material.">
+                            Give Examples
+                        </button>
+
+                        <button type="button"
+                                class="quick-prompt"
+                                data-prompt="What are the most important topics for the exam?">
+                            Exam Topics
+                        </button>
+
+                    </div>
+
+                    <form method="POST" id="chatForm">
+
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
+                        <div class="chat-language">
+
+                            <label for="chatLanguage">
+                                Response Language
+                            </label>
+
+                            <select id="chatLanguage"
+                                    name="language">
+
+                                <option value="English">
+                                    English
+                                </option>
+
+                                <option value="Turkish">
+                                    Turkish
+                                </option>
+
+                            </select>
+
+                        </div>
+
+                        <div class="chat-input-row">
+
+                            <textarea id="chatQuestion"
+                                      name="question"
+                                      rows="2"
+                                      maxlength="2000"
+                                      placeholder="Ask anything about your document..."
+                                      required></textarea>
+
+                            <button type="submit"
+                                    id="sendMessageButton">
+                                Send →
+                            </button>
+
+                        </div>
+
+                        <div id="chatLoading" hidden>
+                            AI is preparing your answer...
+                        </div>
+
+                    </form>
+
+                    <p class="ai-notice">
+                        Your question, recent conversation
+                        and extracted document text are
+                        sent to Gemini for processing.
+                        AI responses may contain errors.
+                        Do not use confidential documents.
+                    </p>
+
+                </div>
+
+            </section>
+
+        {% else %}
+
+            <div class="empty-state">
+
+                <h3>Start Learning with AI</h3>
+
+                <p>
+                    Select one of your uploaded PDF documents
+                    to start a conversation.
+                </p>
+
+                <a class="view-pdf-button" href="/courses">
+                    Go to My Courses
+                </a>
+
+            </div>
+
+        {% endif %}
+
+    </main>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+
+</body>
+</html>
