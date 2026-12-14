@@ -109,15 +109,17 @@ class WrittenNotesTests(unittest.TestCase):
         for form in (note_form, pdf_form):
             self.assertEqual(form["action"], self.materials_path)
             self.assertEqual(form["method"].lower(), "post")
+        self.assertEqual(pdf_form["enctype"], "multipart/form-data")
         self.assertEqual(note_fields["material_type"]["value"], "text")
         self.assertEqual(note_fields["note_title"]["maxlength"], "100")
         self.assertEqual(note_fields["note_content"]["maxlength"], "100000")
         self.assertEqual(pdf_fields["pdf_file"]["type"], "file")
 
+        shared_name = "lecture.pdf"
         saved_note = self.client.post(note_form["action"], data={
             "csrf_token": note_fields["csrf_token"]["value"],
             "material_type": note_fields["material_type"]["value"],
-            "note_title": self.note_title,
+            "note_title": shared_name,
             "note_content": self.note_content,
         }, follow_redirects=True)
         self.assertEqual(saved_note.status_code, 200)
@@ -126,25 +128,25 @@ class WrittenNotesTests(unittest.TestCase):
         pdf_bytes = self.make_pdf()
         saved_pdf = self.client.post(pdf_form["action"], data={
             "csrf_token": pdf_fields["csrf_token"]["value"],
-            "pdf_file": (BytesIO(pdf_bytes), "lecture.pdf"),
+            "pdf_file": (BytesIO(pdf_bytes), shared_name),
         }, follow_redirects=True)
         self.assertEqual(saved_pdf.status_code, 200)
         listing = saved_pdf.get_data(as_text=True)
         self.assertIn("PDF uploaded successfully!", listing)
-        self.assertIn("View Full Note", listing)
-        self.assertIn("View Original PDF", listing)
+        materials = self.query(
+            "SELECT id, filename, page_count FROM materials WHERE course_id = ? ORDER BY page_count", (1,),
+        )
+        self.assertEqual([row["filename"] for row in materials], [shared_name, shared_name])
+        self.assertEqual([row["page_count"] for row in materials], [0, 1])
 
-        materials = {row["filename"]: row["id"] for row in self.query(
-            "SELECT id, filename FROM materials WHERE course_id = ?", (1,),
-        )}
-        self.assertEqual(set(materials), {self.note_title, "lecture.pdf"})
-        for name, mime_type, content in (
-            (self.note_title, "text/plain", self.note_content.encode("utf-8")),
-            ("lecture.pdf", "application/pdf", pdf_bytes),
-        ):
-            with self.subTest(material=name):
-                url = f"/materials/view/{materials[name]}"
-                self.assertIn(f'href="{url}"', listing)
+        expected_views = (
+            ("View Full Note", "text/plain", self.note_content.encode("utf-8")),
+            ("View Original PDF", "application/pdf", pdf_bytes),
+        )
+        for material, (label, mime_type, content) in zip(materials, expected_views, strict=True):
+            with self.subTest(material=mime_type):
+                url = f"/materials/view/{material['id']}"
+                self.assertRegex(listing, rf'<a\b[^>]*\bhref="{url}"[^>]*>\s*{label}\s*</a>')
                 opened = self.client.get(url)
                 self.addCleanup(opened.close)
                 self.assertEqual(opened.status_code, 200)
