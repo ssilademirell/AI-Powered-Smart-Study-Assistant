@@ -1,0 +1,3 @@
+Title: Database Management Systems - Transaction
+
+A transaction is a single logical unit of work in a database. If an error occurs, ROLLBACK is performed; if successful, changes are saved with COMMIT.
