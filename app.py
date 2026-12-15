@@ -2516,79 +2516,119 @@ def quizzes_home():
                 url_for("quizzes_home")
             )
 
-        try:
+        max_gen_attempts = 3
+        questions = None
+        last_error = None
 
-            questions = generate_quiz(
-                material["content"],
-                count,
-                difficulty,
-                language
-            )
-
-            if not questions:
-
-                raise ValueError(
-                    "No quiz questions generated"
-                )
-
-            conn = get_db_connection()
-
+        for attempt in range(1, max_gen_attempts + 1):
             try:
-
-                cursor = conn.execute("""
-                    INSERT INTO quizzes
-                    (
-                        material_id,
-                        language,
-                        difficulty,
-                        question_count,
-                        questions
-                    )
-                    VALUES (?, ?, ?, ?, ?)
-                """, (
-                    material_id,
-                    language,
+                candidate = generate_quiz(
+                    material["content"],
+                    count,
                     difficulty,
-                    len(questions),
-                    json.dumps(
-                        questions,
-                        ensure_ascii=False
-                    )
-                ))
-
-                quiz_id = cursor.lastrowid
-
-                conn.commit()
-
-            finally:
-                conn.close()
-
-            return redirect(url_for(
-                "take_quiz",
-                quiz_id=quiz_id
-            ))
-
-        except Exception as error:
-
-            app.logger.warning(
-                "Quiz generation failed: %s | Code: %s",
-                type(error).__name__,
-                getattr(
-                    error,
-                    "code",
-                    "Unknown"
+                    language
                 )
-            )
 
+                if not isinstance(candidate, list) or not candidate:
+                    raise ValueError("Invalid quiz structure")
+
+                validated_questions = []
+                for item in candidate:
+                    if not isinstance(item, dict):
+                        raise ValueError("Invalid question item")
+
+                    q_text = item.get("question")
+                    options = item.get("options")
+                    correct_idx = item.get("correct_index")
+
+                    if not isinstance(q_text, str) or not q_text.strip():
+                        raise ValueError("Missing question text")
+
+                    if (
+                        not isinstance(options, list)
+                        or len(options) != 4
+                        or not all(isinstance(opt, str) and opt.strip() for opt in options)
+                        or len({opt.strip().casefold() for opt in options}) != 4
+                    ):
+                        raise ValueError("Invalid options list")
+
+                    if (
+                        isinstance(correct_idx, bool)
+                        or not isinstance(correct_idx, int)
+                        or not (0 <= correct_idx < len(options))
+                    ):
+                        raise ValueError("Invalid correct_index")
+
+                    validated_questions.append({
+                        "question": q_text.strip(),
+                        "options": [opt.strip() for opt in options],
+                        "correct_index": correct_idx,
+                        "explanation": str(item.get("explanation") or "").strip()
+                    })
+
+                questions = validated_questions
+                break
+
+            except Exception as error:
+                last_error = error
+                app.logger.warning(
+                    "Quiz generation attempt %d/%d failed: %s",
+                    attempt,
+                    max_gen_attempts,
+                    type(error).__name__
+                )
+
+        if not questions:
+            app.logger.warning(
+                "Quiz generation exhausted after %d attempts: %s",
+                max_gen_attempts,
+                type(last_error).__name__ if last_error else "Unknown"
+            )
             flash(
-                "Quiz could not be generated. "
+                "Quiz could not be generated after multiple attempts. "
                 "Please try again.",
                 "error"
             )
-
             return redirect(
                 url_for("quizzes_home")
             )
+
+        conn = get_db_connection()
+
+        try:
+
+            cursor = conn.execute("""
+                INSERT INTO quizzes
+                (
+                    material_id,
+                    language,
+                    difficulty,
+                    question_count,
+                    questions
+                )
+                VALUES (?, ?, ?, ?, ?)
+            """, (
+                material_id,
+                language,
+                difficulty,
+                len(questions),
+                json.dumps(
+                    questions,
+                    ensure_ascii=False
+                )
+            ))
+
+            quiz_id = cursor.lastrowid
+
+            conn.commit()
+
+        finally:
+            conn.close()
+
+        return redirect(url_for(
+            "take_quiz",
+            quiz_id=quiz_id
+        ))
 
     conn = get_db_connection()
 

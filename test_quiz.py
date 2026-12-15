@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+import app as flask_app
 from app import validate_and_score_quiz, MAX_QUIZ_ATTEMPTS
 
 SAMPLE_QUIZ_QUESTIONS = [
@@ -131,6 +133,131 @@ class TestQuizValidationAndScoring(unittest.TestCase):
 
     def test_max_retry_limit_configured(self):
         self.assertEqual(MAX_QUIZ_ATTEMPTS, 3)
+
+
+class TestQuizGenerationRetry(unittest.TestCase):
+
+    def setUp(self):
+        self.app = flask_app.app
+        self.app.config["TESTING"] = True
+        self.client = self.app.test_client()
+
+    def _login_and_create_material(self):
+        conn = flask_app.get_db_connection()
+        try:
+            user = conn.execute(
+                "SELECT id, name FROM users LIMIT 1"
+            ).fetchone()
+            if not user:
+                conn.execute(
+                    "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+                    ("Test User", "quiz_test@example.com", "hashed_pw")
+                )
+                conn.commit()
+                user = conn.execute(
+                    "SELECT id, name FROM users WHERE email = ?",
+                    ("quiz_test@example.com",)
+                ).fetchone()
+
+            course = conn.execute(
+                "SELECT id FROM courses WHERE user_id = ? LIMIT 1",
+                (user["id"],)
+            ).fetchone()
+            if not course:
+                conn.execute(
+                    "INSERT INTO courses (user_id, name, code, description) VALUES (?, ?, ?, ?)",
+                    (user["id"], "Test Course", "SENG461", "Test desc")
+                )
+                conn.commit()
+                course = conn.execute(
+                    "SELECT id FROM courses WHERE user_id = ?",
+                    (user["id"],)
+                ).fetchone()
+
+            conn.execute(
+                "INSERT INTO materials (course_id, filename, content, pdf_data, page_count) VALUES (?, ?, ?, ?, ?)",
+                (course["id"], "sample.pdf", "Sample study content about databases and SQL.", b"", 1)
+            )
+            conn.commit()
+            material = conn.execute(
+                "SELECT id FROM materials WHERE course_id = ? ORDER BY id DESC LIMIT 1",
+                (course["id"],)
+            ).fetchone()
+        finally:
+            conn.close()
+
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = user["id"]
+            sess["user_name"] = user["name"]
+            sess["csrf_token"] = "test-csrf-token"
+
+        return material["id"]
+
+    def _count_quizzes(self, material_id):
+        conn = flask_app.get_db_connection()
+        try:
+            return conn.execute(
+                "SELECT COUNT(*) FROM quizzes WHERE material_id = ?",
+                (material_id,)
+            ).fetchone()[0]
+        finally:
+            conn.close()
+
+    def test_first_invalid_second_valid_saves_quiz(self):
+        material_id = self._login_and_create_material()
+        before_count = self._count_quizzes(material_id)
+
+        malformed_first = [{"question": "Eksik şıklı soru", "options": ["A", "B"], "correct_index": 0}]
+        valid_second = [
+            {
+                "question": f"Soru {i + 1}?",
+                "options": ["A", "B", "C", "D"],
+                "correct_index": 1,
+                "explanation": "Açıklama"
+            }
+            for i in range(5)
+        ]
+
+        with patch("app.generate_quiz", side_effect=[malformed_first, valid_second]) as mock_gen:
+            response = self.client.post(
+                "/quizzes",
+                data={
+                    "csrf_token": "test-csrf-token",
+                    "material_id": str(material_id),
+                    "question_count": "5",
+                    "difficulty": "Medium",
+                    "language": "English"
+                },
+                follow_redirects=False
+            )
+
+        self.assertEqual(mock_gen.call_count, 2)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/quizzes/", response.headers.get("Location", ""))
+        self.assertEqual(self._count_quizzes(material_id), before_count + 1)
+
+    def test_all_attempts_invalid_shows_error_without_partial_save(self):
+        material_id = self._login_and_create_material()
+        before_count = self._count_quizzes(material_id)
+
+        malformed_response = [{"question": "Bozuk soru", "options": ["A", "A", "B", "C"], "correct_index": 5}]
+
+        with patch("app.generate_quiz", return_value=malformed_response) as mock_gen:
+            response = self.client.post(
+                "/quizzes",
+                data={
+                    "csrf_token": "test-csrf-token",
+                    "material_id": str(material_id),
+                    "question_count": "5",
+                    "difficulty": "Medium",
+                    "language": "English"
+                },
+                follow_redirects=True
+            )
+
+        self.assertEqual(mock_gen.call_count, 3)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._count_quizzes(material_id), before_count)
 
 
 if __name__ == "__main__":
