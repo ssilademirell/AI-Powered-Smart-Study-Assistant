@@ -225,6 +225,8 @@ class WrittenNotesTests(unittest.TestCase):
         pdf = self.upload_pdf(self.make_pdf())
         language = "English"
         question = "How can a transaction be rolled back?"
+        summary_responses = ("Written note summary", "PDF lecture summary")
+        assistant_responses = ("Rollback answer from the note", "Rollback answer from the PDF")
         quiz_questions = [
             {
                 "question": f"Question {index}",
@@ -236,8 +238,8 @@ class WrittenNotesTests(unittest.TestCase):
         ]
 
         with (
-            patch.object(self.app_module, "generate_summary", return_value="Example summary") as summary,
-            patch.object(self.app_module, "answer_question", return_value="Example answer") as assistant,
+            patch.object(self.app_module, "generate_summary", side_effect=summary_responses) as summary,
+            patch.object(self.app_module, "answer_question", side_effect=assistant_responses) as assistant,
             patch.object(self.app_module, "generate_quiz", return_value=quiz_questions) as quiz,
         ):
             for material in (note, pdf):
@@ -264,6 +266,37 @@ class WrittenNotesTests(unittest.TestCase):
                 self.assertEqual(
                     [row["material_id"] for row in self.query(f"SELECT material_id FROM {table} ORDER BY material_id")],
                     [note["id"], pdf["id"]],
+                )
+
+        for index, material in enumerate((note, pdf)):
+            material_id = material["id"]
+            with self.subTest(saved_workflow=material_id):
+                for path, responses in (
+                    (f"/materials/{material_id}/summary", summary_responses),
+                    (f"/assistant/{material_id}", assistant_responses),
+                ):
+                    page = self.client.get(path)
+                    self.assertEqual(page.status_code, 200)
+                    html = page.get_data(as_text=True)
+                    self.assertIn(responses[index], html)
+                    self.assertNotIn(responses[1 - index], html)
+
+                quiz_id = self.query("SELECT id FROM quizzes WHERE material_id = ?", (material_id,))[0]["id"]
+                correct_count = (4, 3)[index]
+                answers = {
+                    f"question_{position}": 0 if position < correct_count else 1
+                    for position in range(len(quiz_questions))
+                }
+                result = self.client.post(
+                    f"/quizzes/{quiz_id}",
+                    data={"csrf_token": self.csrf_token, **answers},
+                    follow_redirects=True,
+                )
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.request.path, f"/quizzes/{quiz_id}/result")
+                self.assertRegex(
+                    result.get_data(as_text=True),
+                    rf"You answered {correct_count}\s+out of 5\s+questions correctly\.",
                 )
 
 
