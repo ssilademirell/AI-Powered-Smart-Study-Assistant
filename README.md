@@ -30,7 +30,7 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
    - **Windows (PowerShell):**
      ```powershell
      py -m venv .venv
-     .venv\Scripts\Activate.ps1
+     .\.venv\Scripts\Activate.ps1
      ```
    - **macOS / Linux:**
      ```bash
@@ -63,10 +63,7 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
      python3 app.py
      ```
 
-6. **Open in your browser:**
-   ```text
-   [http://127.0.0.1:5001](http://127.0.0.1:5001)
-   ```
+6. **Open in your browser:** http://127.0.0.1:5001
 
 ## Usage
 
