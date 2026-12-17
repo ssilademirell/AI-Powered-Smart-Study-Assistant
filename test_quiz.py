@@ -1,7 +1,20 @@
+import json
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 import app as flask_app
 from app import validate_and_score_quiz, MAX_QUIZ_ATTEMPTS
+
+_TEMP_DB_PATH = None
+
+
+def _temp_db_connection():
+    conn = sqlite3.connect(_TEMP_DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
 
 SAMPLE_QUIZ_QUESTIONS = [
     {
@@ -135,12 +148,28 @@ class TestQuizValidationAndScoring(unittest.TestCase):
         self.assertEqual(MAX_QUIZ_ATTEMPTS, 3)
 
 
-class TestQuizGenerationRetry(unittest.TestCase):
+class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
 
     def setUp(self):
+        global _TEMP_DB_PATH
+        self._tmp_dir = tempfile.TemporaryDirectory()
+        _TEMP_DB_PATH = Path(self._tmp_dir.name) / "test_study.db"
+
+        self._app_db_patcher = patch("app.get_db_connection", side_effect=_temp_db_connection)
+        self._db_patcher = patch("database.get_db_connection", side_effect=_temp_db_connection)
+        self._app_db_patcher.start()
+        self._db_patcher.start()
+
+        flask_app.init_db()
+
         self.app = flask_app.app
         self.app.config["TESTING"] = True
         self.client = self.app.test_client()
+
+    def tearDown(self):
+        self._app_db_patcher.stop()
+        self._db_patcher.stop()
+        self._tmp_dir.cleanup()
 
     def _login_and_create_material(self):
         conn = flask_app.get_db_connection()
@@ -203,6 +232,37 @@ class TestQuizGenerationRetry(unittest.TestCase):
         finally:
             conn.close()
 
+    def _create_quiz(self, material_id):
+        questions = [
+            {
+                "question": f"Soru {i + 1}?",
+                "options": ["A", "B", "C", "D"],
+                "correct_index": 1,
+                "explanation": "Açıklama"
+            }
+            for i in range(5)
+        ]
+        conn = flask_app.get_db_connection()
+        try:
+            cursor = conn.execute(
+                """
+                INSERT INTO quizzes
+                    (material_id, language, difficulty, question_count, questions)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    material_id,
+                    "English",
+                    "Medium",
+                    len(questions),
+                    json.dumps(questions, ensure_ascii=False)
+                )
+            )
+            conn.commit()
+            return cursor.lastrowid
+        finally:
+            conn.close()
+
     def test_first_invalid_second_valid_saves_quiz(self):
         material_id = self._login_and_create_material()
         before_count = self._count_quizzes(material_id)
@@ -258,6 +318,43 @@ class TestQuizGenerationRetry(unittest.TestCase):
         self.assertEqual(mock_gen.call_count, 3)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._count_quizzes(material_id), before_count)
+
+    def test_three_missing_answer_submissions_complete_quiz_with_zero_score(self):
+        material_id = self._login_and_create_material()
+        quiz_id = self._create_quiz(material_id)
+
+        for attempt in range(1, MAX_QUIZ_ATTEMPTS + 1):
+            response = self.client.post(
+                f"/quizzes/{quiz_id}",
+                data={
+                    "csrf_token": "test-csrf-token"
+                },
+                follow_redirects=False
+            )
+            self.assertEqual(response.status_code, 302)
+            if attempt < MAX_QUIZ_ATTEMPTS:
+                self.assertIn(
+                    f"/quizzes/{quiz_id}",
+                    response.headers.get("Location", "")
+                )
+            else:
+                self.assertIn(
+                    f"/quizzes/{quiz_id}/result",
+                    response.headers.get("Location", "")
+                )
+
+        conn = flask_app.get_db_connection()
+        try:
+            quiz = conn.execute(
+                "SELECT student_answers, score, completed FROM quizzes WHERE id = ?",
+                (quiz_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+
+        self.assertEqual(quiz["completed"], 1)
+        self.assertEqual(quiz["score"], 0)
+        self.assertEqual(json.loads(quiz["student_answers"]), [-1] * 5)
 
 
 if __name__ == "__main__":
