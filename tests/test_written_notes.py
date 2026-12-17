@@ -249,7 +249,7 @@ class WrittenNotesTests(unittest.TestCase):
                     options = {"csrf_token": self.csrf_token, "language": language}
                     result = self.client.post(f"/materials/{material_id}/summary", data=options)
                     self.assertEqual(result.status_code, 302)
-                    summary.assert_called_with(content, language)
+                    summary.assert_called_with(content.strip(), language)
 
                     result = self.client.post(f"/assistant/{material_id}", data={**options, "question": question})
                     self.assertEqual(result.status_code, 302)
