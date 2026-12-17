@@ -1957,6 +1957,7 @@ def summary(material_id):
         SELECT materials.id,
                materials.filename,
                materials.content,
+               materials.page_count,
                materials.course_id,
                courses.name AS course_name
         FROM materials
