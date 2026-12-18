@@ -5,7 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import app as flask_app
-from app import validate_and_score_quiz, MAX_QUIZ_ATTEMPTS
+from app import (
+    validate_and_score_quiz,
+    MAX_QUIZ_ATTEMPTS,
+    calculate_quiz_percentage
+)
 
 _TEMP_DB_PATH = None
 
@@ -52,6 +56,11 @@ SAMPLE_QUIZ_QUESTIONS = [
 EXPECTED_CORRECT_ANSWERS = [1, 2, 0, 2, 2]
 EXPECTED_FULL_SCORE = 5
 
+# Demo scenario from docs/baslangic-notlari.md:
+# 5 questions, 4 correct answers submitted -> result is 4/5.
+DEMO_SCENARIO_ANSWERS = [1, 2, 0, 2, 0]
+DEMO_SCENARIO_EXPECTED_SCORE = 4
+
 
 class TestQuizValidationAndScoring(unittest.TestCase):
 
@@ -65,13 +74,13 @@ class TestQuizValidationAndScoring(unittest.TestCase):
         self.assertEqual(score, EXPECTED_FULL_SCORE)
 
     def test_valid_partial_score(self):
-        user_answers = [1, 2, 0, 2, 0]
-        is_valid, _, score = validate_and_score_quiz(
+        is_valid, answers, score = validate_and_score_quiz(
             SAMPLE_QUIZ_QUESTIONS,
-            user_answers
+            DEMO_SCENARIO_ANSWERS
         )
         self.assertTrue(is_valid)
-        self.assertEqual(score, 4)
+        self.assertEqual(answers, DEMO_SCENARIO_ANSWERS)
+        self.assertEqual(score, DEMO_SCENARIO_EXPECTED_SCORE)
 
     def test_zero_score_all_wrong(self):
         wrong_answers = [0, 0, 1, 0, 0]
@@ -146,6 +155,18 @@ class TestQuizValidationAndScoring(unittest.TestCase):
 
     def test_max_retry_limit_configured(self):
         self.assertEqual(MAX_QUIZ_ATTEMPTS, 3)
+
+    def test_percentage_calculation_safe_for_zero_total(self):
+        self.assertEqual(
+            calculate_quiz_percentage(
+                DEMO_SCENARIO_EXPECTED_SCORE,
+                len(SAMPLE_QUIZ_QUESTIONS)
+            ),
+            80
+        )
+        self.assertEqual(calculate_quiz_percentage(0, 0), 0)
+        self.assertEqual(calculate_quiz_percentage(5, 0), 0)
+        self.assertEqual(calculate_quiz_percentage(0, None), 0)
 
 
 class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
@@ -232,30 +253,55 @@ class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
         finally:
             conn.close()
 
-    def _create_quiz(self, material_id):
-        questions = [
-            {
-                "question": f"Soru {i + 1}?",
-                "options": ["A", "B", "C", "D"],
-                "correct_index": 1,
-                "explanation": "Açıklama"
-            }
-            for i in range(5)
-        ]
+    def _create_quiz(
+        self,
+        material_id,
+        questions=None,
+        completed=0,
+        score=None,
+        student_answers=None
+    ):
+        if questions is None:
+            questions = [
+                {
+                    "question": f"Soru {i + 1}?",
+                    "options": ["A", "B", "C", "D"],
+                    "correct_index": 1,
+                    "explanation": "Açıklama"
+                }
+                for i in range(5)
+            ]
+
         conn = flask_app.get_db_connection()
         try:
             cursor = conn.execute(
                 """
                 INSERT INTO quizzes
-                    (material_id, language, difficulty, question_count, questions)
-                VALUES (?, ?, ?, ?, ?)
+                    (
+                        material_id,
+                        language,
+                        difficulty,
+                        question_count,
+                        questions,
+                        student_answers,
+                        score,
+                        completed
+                    )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     material_id,
                     "English",
                     "Medium",
                     len(questions),
-                    json.dumps(questions, ensure_ascii=False)
+                    json.dumps(questions, ensure_ascii=False),
+                    (
+                        json.dumps(student_answers, ensure_ascii=False)
+                        if student_answers is not None
+                        else None
+                    ),
+                    score,
+                    completed
                 )
             )
             conn.commit()
@@ -355,6 +401,76 @@ class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
         self.assertEqual(quiz["completed"], 1)
         self.assertEqual(quiz["score"], 0)
         self.assertEqual(json.loads(quiz["student_answers"]), [-1] * 5)
+
+        response = self.client.get(f"/quizzes/{quiz_id}/result")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("0%", html)
+        self.assertIn("You answered 0", html)
+        self.assertIn("Boş / Yanıtlanmadı", html)
+
+    def test_take_quiz_page_renders_question_options(self):
+        material_id = self._login_and_create_material()
+        quiz_id = self._create_quiz(
+            material_id,
+            questions=SAMPLE_QUIZ_QUESTIONS
+        )
+
+        response = self.client.get(f"/quizzes/{quiz_id}")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn(SAMPLE_QUIZ_QUESTIONS[0]["question"], html)
+        self.assertIn('name="question_0"', html)
+        self.assertIn('name="question_4"', html)
+        self.assertIn("A", html)
+        self.assertIn("D", html)
+
+    def test_demo_scenario_result_shows_expected_percentage(self):
+        material_id = self._login_and_create_material()
+        quiz_id = self._create_quiz(
+            material_id,
+            questions=SAMPLE_QUIZ_QUESTIONS,
+            completed=1,
+            score=DEMO_SCENARIO_EXPECTED_SCORE,
+            student_answers=DEMO_SCENARIO_ANSWERS
+        )
+
+        response = self.client.get(f"/quizzes/{quiz_id}/result")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("80%", html)
+        self.assertIn("You answered 4", html)
+        self.assertNotIn("Boş / Yanıtlanmadı", html)
+
+    def test_result_page_handles_missing_student_answers(self):
+        material_id = self._login_and_create_material()
+        quiz_id = self._create_quiz(
+            material_id,
+            questions=SAMPLE_QUIZ_QUESTIONS,
+            completed=1,
+            score=0,
+            student_answers=None
+        )
+
+        response = self.client.get(f"/quizzes/{quiz_id}/result")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("0%", html)
+        self.assertIn("Boş / Yanıtlanmadı", html)
+
+    def test_result_page_handles_zero_question_count(self):
+        material_id = self._login_and_create_material()
+        quiz_id = self._create_quiz(
+            material_id,
+            questions=[],
+            completed=1,
+            score=0,
+            student_answers=[]
+        )
+
+        response = self.client.get(f"/quizzes/{quiz_id}/result")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("0%", response.get_data(as_text=True))
 
 
 if __name__ == "__main__":

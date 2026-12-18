@@ -2720,6 +2720,44 @@ def get_user_quiz(quiz_id):
 MAX_QUIZ_ATTEMPTS = 3
 
 
+def calculate_quiz_percentage(score, total_questions):
+    try:
+        total = int(total_questions)
+    except (TypeError, ValueError):
+        return 0
+
+    if total <= 0:
+        return 0
+
+    try:
+        score_value = int(score)
+    except (TypeError, ValueError):
+        score_value = 0
+
+    percentage = round(score_value * 100 / total)
+    return max(0, min(100, percentage))
+
+
+def _safe_json_list(raw_value):
+    if not raw_value:
+        return []
+
+    try:
+        parsed = json.loads(raw_value)
+    except (TypeError, ValueError):
+        return []
+
+    return parsed if isinstance(parsed, list) else []
+
+
+def _option_letters(count):
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    return [
+        letters[index] if index < len(letters) else str(index + 1)
+        for index in range(count)
+    ]
+
+
 def validate_and_score_quiz(questions, submitted_answers):
     if not questions or len(submitted_answers) != len(questions):
         return False, "Lütfen tüm soruları yanıtlayın.", 0
@@ -2894,7 +2932,8 @@ def take_quiz(quiz_id):
     public_questions = [
         {
             "question": item["question"],
-            "options": item["options"]
+            "options": item["options"],
+            "option_letters": _option_letters(len(item["options"]))
         }
         for item in questions
     ]
@@ -2938,11 +2977,11 @@ def quiz_result(quiz_id):
             quiz_id=quiz_id
         ))
 
-    questions = json.loads(
+    questions = _safe_json_list(
         quiz["questions"]
     )
 
-    answers = json.loads(
+    answers = _safe_json_list(
         quiz["student_answers"]
     )
 
@@ -2950,34 +2989,85 @@ def quiz_result(quiz_id):
 
     for index, question in enumerate(questions):
 
+        if not isinstance(question, dict):
+            question = {}
+
+        options = question.get("options")
+        if not isinstance(options, list):
+            options = []
+        options = [str(option) for option in options]
+
+        correct_index = question.get("correct_index")
+        if (
+            isinstance(correct_index, int)
+            and not isinstance(correct_index, bool)
+            and 0 <= correct_index < len(options)
+        ):
+            correct = correct_index
+        else:
+            correct = -1
+
+        raw_selected = answers[index] if index < len(answers) else -1
+        if (
+            isinstance(raw_selected, int)
+            and not isinstance(raw_selected, bool)
+            and 0 <= raw_selected < len(options)
+        ):
+            selected = raw_selected
+        else:
+            selected = -1
+
+        is_unanswered = selected == -1
+
         results.append({
 
-            "question": question["question"],
+            "question": str(question.get("question") or ""),
 
-            "options": question["options"],
+            "options": options,
 
-            "selected": answers[index],
+            "option_letters": _option_letters(len(options)),
 
-            "correct": question["correct_index"],
+            "selected": selected,
 
-            "explanation": question["explanation"],
+            "correct": correct,
+
+            "explanation": str(question.get("explanation") or ""),
 
             "is_correct": (
-                answers[index]
-                == question["correct_index"]
-            )
+                not is_unanswered
+                and correct != -1
+                and selected == correct
+            ),
+
+            "is_unanswered": is_unanswered
 
         })
 
-    percentage = round(
-        quiz["score"]
-        * 100
-        / quiz["question_count"]
-    ) if quiz["question_count"] else 0
+    try:
+        total_questions = int(quiz["question_count"])
+    except (TypeError, ValueError):
+        total_questions = 0
+
+    if total_questions <= 0:
+        total_questions = len(questions)
+
+    try:
+        score = int(quiz["score"])
+    except (TypeError, ValueError):
+        score = 0
+
+    percentage = calculate_quiz_percentage(
+        score,
+        total_questions
+    )
+
+    quiz_view = dict(quiz)
+    quiz_view["score"] = score
+    quiz_view["question_count"] = total_questions
 
     return render_template(
         "quiz_result.html",
-        quiz=quiz,
+        quiz=quiz_view,
         results=results,
         percentage=percentage,
         name=session["user_name"]

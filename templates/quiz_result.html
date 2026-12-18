@@ -111,6 +111,12 @@
                             Correct
                         </span>
 
+                    {% elif result['is_unanswered'] %}
+
+                        <span class="answer-badge incorrect">
+                            Boş / Yanıtlanmadı
+                        </span>
+
                     {% else %}
 
                         <span class="answer-badge incorrect">
@@ -133,7 +139,7 @@
                         {% endif %}">
 
                         <strong>
-                            {{ ['A', 'B', 'C', 'D'][loop.index0] }}.
+                            {{ result['option_letters'][loop.index0] }}.
                         </strong>
 
                         {{ option }}
@@ -153,6 +159,15 @@
                     </div>
 
                 {% endfor %}
+
+                {% if result['is_unanswered'] %}
+
+                    <p class="unanswered-answer">
+                        <strong>Your Answer:</strong>
+                        Boş / Yanıtlanmadı
+                    </p>
+
+                {% endif %}
 
                 <div class="answer-explanation">
 
