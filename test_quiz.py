@@ -1,9 +1,13 @@
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+os.environ.setdefault("GEMINI_API_KEY", "test-key")
+
 import app as flask_app
 from app import (
     validate_and_score_quiz,
