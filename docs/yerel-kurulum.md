@@ -20,7 +20,7 @@ Uygulamayı başlatın.
 .\.venv\Scripts\python.exe app.py
 ```
 
-[StudyDemo'yu tarayıcıda açın](http://127.0.0.1:5001/). SQLite veritabanı ilk açılışta proje klasöründe oluşur. Gemini anahtarını, veritabanını ve sanal ortamı yerel bilgisayarınızda tutun.
+[Smart Study Assistant'ı tarayıcıda açın](http://127.0.0.1:5001/). SQLite veritabanı ilk açılışta proje klasöründe oluşur. Gemini anahtarını, veritabanını ve sanal ortamı yerel bilgisayarınızda tutun.
 
 ## İlk deneme
 
