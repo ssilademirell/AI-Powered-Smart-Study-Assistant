@@ -1961,3 +1961,7 @@ button:hover {
     }
 
 }
+.pdf-icon.note-icon {
+    background: #e8f5ee;
+    color: #1f7a4c;
+}

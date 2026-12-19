@@ -1,4 +1,4 @@
-# AI-Powered-Smart-Study-Assistant
+# Smart Study Assistant
 
 An AI-powered smart study assistant designed to enhance students' learning experience through intelligent course material analysis, automatic summarization, interactive question answering, personalized study plans, quiz generation, and flashcards.
 
@@ -22,7 +22,7 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
 
 1. **Clone the repository:**
    ```bash
-   git clone [https://github.com/ssilademirell/AI-Powered-Smart-Study-Assistant.git](https://github.com/ssilademirell/AI-Powered-Smart-Study-Assistant.git)
+   git clone https://github.com/ssilademirell/AI-Powered-Smart-Study-Assistant.git
    cd AI-Powered-Smart-Study-Assistant
    ```
 

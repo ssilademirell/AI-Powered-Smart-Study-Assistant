@@ -6,7 +6,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>Summaries | Smart Study AI</title>
+    <title>Summaries | Smart Study Assistant</title>
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='css/style.css') }}">
@@ -71,14 +71,24 @@
 
                 <article class="course-card">
 
-                    <div class="pdf-icon">PDF</div>
+                    <div class="pdf-icon{% if material['page_count'] == 0 %} note-icon{% endif %}">
+                        {% if material['page_count'] == 0 %}
+                            NOTE
+                        {% else %}
+                            PDF
+                        {% endif %}
+                    </div>
 
                     <h3>{{ material['filename'] }}</h3>
 
                     <p>{{ material['course_name'] }}</p>
 
                     <div class="course-materials">
-                        {{ material['page_count'] }} Pages
+                        {% if material['page_count'] == 0 %}
+                            Written Note
+                        {% else %}
+                            {{ material['page_count'] }} Pages
+                        {% endif %}
                         · {{ material['summary_count'] }} Summaries
                     </div>
 
