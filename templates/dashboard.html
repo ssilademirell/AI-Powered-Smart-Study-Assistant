@@ -140,6 +140,33 @@
         </section>
 
 
+        <section class="dash-progress-card dash-next-task" aria-labelledby="next-study-task-heading">
+            <div class="dash-next-task-details">
+                <h2 id="next-study-task-heading">Next Study Task</h2>
+                {% if next_study_task %}
+                    <p class="dash-next-task-title">{{ next_study_task['title'] }}</p>
+                    <p class="dash-next-task-meta">
+                        {{ next_study_task['course_name'] }} &middot;
+                        <time datetime="{{ next_study_task['study_date'] }}">{{ next_study_task['study_date'] }}</time> &middot;
+                        {{ next_study_task['duration'] }} min
+                    </p>
+                {% else %}
+                    <p class="dash-next-task-meta">No pending study tasks.</p>
+                {% endif %}
+            </div>
+
+            {% if next_study_task %}
+                <a class="dash-next-task-action"
+                   href="{{ url_for('planner.planner_home', plan_id=next_study_task['plan_id']) }}">
+                    Open Study Plan
+                </a>
+            {% else %}
+                <a class="dash-next-task-action" href="{{ url_for('planner.planner_home') }}">
+                    Open Study Planner
+                </a>
+            {% endif %}
+        </section>
+
         <!-- LEARNING PROGRESS -->
 
         <section class="dash-progress-grid">
