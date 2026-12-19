@@ -2717,9 +2717,6 @@ def get_user_quiz(quiz_id):
 # TAKE QUIZ
 # ==========================================
 
-MAX_QUIZ_ATTEMPTS = 3
-
-
 def calculate_quiz_percentage(score, total_questions):
     try:
         total = int(total_questions)
@@ -2812,45 +2809,24 @@ def take_quiz(quiz_id):
         quiz["questions"]
     )
 
-    attempt_key = f"quiz_attempts_{quiz_id}"
-    attempts = session.get(attempt_key, 0)
-
     if request.method == "POST":
 
         check_csrf()
-
-        if attempts >= MAX_QUIZ_ATTEMPTS:
-            flash(
-                "Maksimum deneme hakkınız doldu. Quiz 0 puan ile tamamlandı.",
-                "error"
-            )
-            conn = get_db_connection()
-            try:
-                conn.execute("""
-                    UPDATE quizzes
-                    SET student_answers = ?,
-                        score = 0,
-                        completed = 1
-                    WHERE id = ?
-                    AND completed = 0
-                """, (
-                    json.dumps([-1] * len(questions)),
-                    quiz_id
-                ))
-                conn.commit()
-            finally:
-                conn.close()
-
-            session.pop(attempt_key, None)
-            return redirect(url_for(
-                "quiz_result",
-                quiz_id=quiz_id
-            ))
 
         submitted_answers = [
             request.form.get(f"question_{index}", type=int)
             for index in range(len(questions))
         ]
+
+        if any(answer is None for answer in submitted_answers):
+            flash(
+                "Lütfen tüm soruları yanıtlayın.",
+                "error"
+            )
+            return redirect(url_for(
+                "take_quiz",
+                quiz_id=quiz_id
+            ))
 
         is_valid, result_or_msg, score = validate_and_score_quiz(
             questions,
@@ -2858,43 +2834,10 @@ def take_quiz(quiz_id):
         )
 
         if not is_valid:
-            attempts += 1
-            session[attempt_key] = attempts
-            remaining = MAX_QUIZ_ATTEMPTS - attempts
-
-            if remaining <= 0:
-                flash(
-                    f"{result_or_msg} Deneme hakkınız kalmadı (3/3). Quiz sonlandırıldı.",
-                    "error"
-                )
-                conn = get_db_connection()
-                try:
-                    conn.execute("""
-                        UPDATE quizzes
-                        SET student_answers = ?,
-                            score = 0,
-                            completed = 1
-                        WHERE id = ?
-                        AND completed = 0
-                    """, (
-                        json.dumps([-1] * len(questions)),
-                        quiz_id
-                    ))
-                    conn.commit()
-                finally:
-                    conn.close()
-
-                session.pop(attempt_key, None)
-                return redirect(url_for(
-                    "quiz_result",
-                    quiz_id=quiz_id
-                ))
-
             flash(
-                f"{result_or_msg} Kalan deneme hakkınız: {remaining}/{MAX_QUIZ_ATTEMPTS}.",
+                result_or_msg,
                 "error"
             )
-
             return redirect(url_for(
                 "take_quiz",
                 quiz_id=quiz_id
@@ -2922,8 +2865,6 @@ def take_quiz(quiz_id):
         finally:
             conn.close()
 
-        session.pop(attempt_key, None)
-
         return redirect(url_for(
             "quiz_result",
             quiz_id=quiz_id
@@ -2942,8 +2883,6 @@ def take_quiz(quiz_id):
         "quiz.html",
         quiz=quiz,
         questions=public_questions,
-        remaining_attempts=MAX_QUIZ_ATTEMPTS - attempts,
-        max_attempts=MAX_QUIZ_ATTEMPTS,
         name=session["user_name"]
     )
 

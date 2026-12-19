@@ -11,7 +11,6 @@ os.environ.setdefault("GEMINI_API_KEY", "test-key")
 import app as flask_app
 from app import (
     validate_and_score_quiz,
-    MAX_QUIZ_ATTEMPTS,
     calculate_quiz_percentage
 )
 
@@ -156,9 +155,6 @@ class TestQuizValidationAndScoring(unittest.TestCase):
         self.assertFalse(is_valid)
         self.assertIn("Soru 1", msg)
         self.assertEqual(score, 0)
-
-    def test_max_retry_limit_configured(self):
-        self.assertEqual(MAX_QUIZ_ATTEMPTS, 3)
 
     def test_percentage_calculation_safe_for_zero_total(self):
         self.assertEqual(
@@ -369,11 +365,11 @@ class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._count_quizzes(material_id), before_count)
 
-    def test_three_missing_answer_submissions_complete_quiz_with_zero_score(self):
+    def test_three_missing_answer_submissions_do_not_complete_or_score_quiz(self):
         material_id = self._login_and_create_material()
         quiz_id = self._create_quiz(material_id)
 
-        for attempt in range(1, MAX_QUIZ_ATTEMPTS + 1):
+        for _ in range(3):
             response = self.client.post(
                 f"/quizzes/{quiz_id}",
                 data={
@@ -382,16 +378,45 @@ class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
                 follow_redirects=False
             )
             self.assertEqual(response.status_code, 302)
-            if attempt < MAX_QUIZ_ATTEMPTS:
-                self.assertIn(
-                    f"/quizzes/{quiz_id}",
-                    response.headers.get("Location", "")
-                )
-            else:
-                self.assertIn(
-                    f"/quizzes/{quiz_id}/result",
-                    response.headers.get("Location", "")
-                )
+            self.assertIn(
+                f"/quizzes/{quiz_id}",
+                response.headers.get("Location", "")
+            )
+            self.assertNotIn(
+                f"/quizzes/{quiz_id}/result",
+                response.headers.get("Location", "")
+            )
+
+        conn = flask_app.get_db_connection()
+        try:
+            quiz = conn.execute(
+                "SELECT student_answers, score, completed FROM quizzes WHERE id = ?",
+                (quiz_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+
+        self.assertEqual(quiz["completed"], 0)
+        self.assertIsNone(quiz["score"])
+        self.assertIsNone(quiz["student_answers"])
+
+        valid_answers = {
+            f"question_{index}": 1
+            for index in range(5)
+        }
+        response = self.client.post(
+            f"/quizzes/{quiz_id}",
+            data={
+                "csrf_token": "test-csrf-token",
+                **valid_answers
+            },
+            follow_redirects=False
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(
+            f"/quizzes/{quiz_id}/result",
+            response.headers.get("Location", "")
+        )
 
         conn = flask_app.get_db_connection()
         try:
@@ -403,15 +428,8 @@ class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
             conn.close()
 
         self.assertEqual(quiz["completed"], 1)
-        self.assertEqual(quiz["score"], 0)
-        self.assertEqual(json.loads(quiz["student_answers"]), [-1] * 5)
-
-        response = self.client.get(f"/quizzes/{quiz_id}/result")
-        self.assertEqual(response.status_code, 200)
-        html = response.get_data(as_text=True)
-        self.assertIn("0%", html)
-        self.assertIn("You answered 0", html)
-        self.assertIn("Boş / Yanıtlanmadı", html)
+        self.assertEqual(quiz["score"], 5)
+        self.assertEqual(json.loads(quiz["student_answers"]), [1] * 5)
 
     def test_take_quiz_page_renders_question_options(self):
         material_id = self._login_and_create_material()
