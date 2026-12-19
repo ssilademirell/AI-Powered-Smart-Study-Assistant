@@ -2553,79 +2553,119 @@ def quizzes_home():
                 url_for("quizzes_home")
             )
 
-        try:
+        max_gen_attempts = 3
+        questions = None
+        last_error = None
 
-            questions = generate_quiz(
-                material["content"],
-                count,
-                difficulty,
-                language
-            )
-
-            if not questions:
-
-                raise ValueError(
-                    "No quiz questions generated"
-                )
-
-            conn = get_db_connection()
-
+        for attempt in range(1, max_gen_attempts + 1):
             try:
-
-                cursor = conn.execute("""
-                    INSERT INTO quizzes
-                    (
-                        material_id,
-                        language,
-                        difficulty,
-                        question_count,
-                        questions
-                    )
-                    VALUES (?, ?, ?, ?, ?)
-                """, (
-                    material_id,
-                    language,
+                candidate = generate_quiz(
+                    material["content"],
+                    count,
                     difficulty,
-                    len(questions),
-                    json.dumps(
-                        questions,
-                        ensure_ascii=False
-                    )
-                ))
-
-                quiz_id = cursor.lastrowid
-
-                conn.commit()
-
-            finally:
-                conn.close()
-
-            return redirect(url_for(
-                "take_quiz",
-                quiz_id=quiz_id
-            ))
-
-        except Exception as error:
-
-            app.logger.warning(
-                "Quiz generation failed: %s | Code: %s",
-                type(error).__name__,
-                getattr(
-                    error,
-                    "code",
-                    "Unknown"
+                    language
                 )
-            )
 
+                if not isinstance(candidate, list) or not candidate:
+                    raise ValueError("Invalid quiz structure")
+
+                validated_questions = []
+                for item in candidate:
+                    if not isinstance(item, dict):
+                        raise ValueError("Invalid question item")
+
+                    q_text = item.get("question")
+                    options = item.get("options")
+                    correct_idx = item.get("correct_index")
+
+                    if not isinstance(q_text, str) or not q_text.strip():
+                        raise ValueError("Missing question text")
+
+                    if (
+                        not isinstance(options, list)
+                        or len(options) != 4
+                        or not all(isinstance(opt, str) and opt.strip() for opt in options)
+                        or len({opt.strip().casefold() for opt in options}) != 4
+                    ):
+                        raise ValueError("Invalid options list")
+
+                    if (
+                        isinstance(correct_idx, bool)
+                        or not isinstance(correct_idx, int)
+                        or not (0 <= correct_idx < len(options))
+                    ):
+                        raise ValueError("Invalid correct_index")
+
+                    validated_questions.append({
+                        "question": q_text.strip(),
+                        "options": [opt.strip() for opt in options],
+                        "correct_index": correct_idx,
+                        "explanation": str(item.get("explanation") or "").strip()
+                    })
+
+                questions = validated_questions
+                break
+
+            except Exception as error:
+                last_error = error
+                app.logger.warning(
+                    "Quiz generation attempt %d/%d failed: %s",
+                    attempt,
+                    max_gen_attempts,
+                    type(error).__name__
+                )
+
+        if not questions:
+            app.logger.warning(
+                "Quiz generation exhausted after %d attempts: %s",
+                max_gen_attempts,
+                type(last_error).__name__ if last_error else "Unknown"
+            )
             flash(
-                "Quiz could not be generated. "
+                "Quiz could not be generated after multiple attempts. "
                 "Please try again.",
                 "error"
             )
-
             return redirect(
                 url_for("quizzes_home")
             )
+
+        conn = get_db_connection()
+
+        try:
+
+            cursor = conn.execute("""
+                INSERT INTO quizzes
+                (
+                    material_id,
+                    language,
+                    difficulty,
+                    question_count,
+                    questions
+                )
+                VALUES (?, ?, ?, ?, ?)
+            """, (
+                material_id,
+                language,
+                difficulty,
+                len(questions),
+                json.dumps(
+                    questions,
+                    ensure_ascii=False
+                )
+            ))
+
+            quiz_id = cursor.lastrowid
+
+            conn.commit()
+
+        finally:
+            conn.close()
+
+        return redirect(url_for(
+            "take_quiz",
+            quiz_id=quiz_id
+        ))
 
     conn = get_db_connection()
 
@@ -2714,6 +2754,68 @@ def get_user_quiz(quiz_id):
 # TAKE QUIZ
 # ==========================================
 
+def calculate_quiz_percentage(score, total_questions):
+    try:
+        total = int(total_questions)
+    except (TypeError, ValueError):
+        return 0
+
+    if total <= 0:
+        return 0
+
+    try:
+        score_value = int(score)
+    except (TypeError, ValueError):
+        score_value = 0
+
+    percentage = round(score_value * 100 / total)
+    return max(0, min(100, percentage))
+
+
+def _safe_json_list(raw_value):
+    if not raw_value:
+        return []
+
+    try:
+        parsed = json.loads(raw_value)
+    except (TypeError, ValueError):
+        return []
+
+    return parsed if isinstance(parsed, list) else []
+
+
+def _option_letters(count):
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    return [
+        letters[index] if index < len(letters) else str(index + 1)
+        for index in range(count)
+    ]
+
+
+def validate_and_score_quiz(questions, submitted_answers):
+    if not questions or len(submitted_answers) != len(questions):
+        return False, "Please answer all questions.", 0
+
+    cleaned_answers = []
+    score = 0
+
+    for index, question in enumerate(questions):
+        options = question.get("options", [])
+        raw_val = submitted_answers[index]
+
+        if raw_val is None or not isinstance(raw_val, int) or isinstance(raw_val, bool):
+            return False, f"Question {index + 1} has an invalid answer format.", 0
+
+        if raw_val < 0 or raw_val >= len(options):
+            return False, f"Question {index + 1} has an invalid selection.", 0
+
+        cleaned_answers.append(raw_val)
+        if raw_val == question["correct_index"]:
+            score += 1
+
+    return True, cleaned_answers, score
+
+
 @app.route(
     "/quizzes/<int:quiz_id>",
     methods=["GET", "POST"]
@@ -2748,33 +2850,35 @@ def take_quiz(quiz_id):
 
         check_csrf()
 
-        answers = []
-        score = 0
+        submitted_answers = [
+            request.form.get(f"question_{index}", type=int)
+            for index in range(len(questions))
+        ]
 
-        for index, question in enumerate(questions):
-
-            selected = request.form.get(
-                f"question_{index}",
-                type=int
+        if any(answer is None for answer in submitted_answers):
+            flash(
+                "Please answer all questions.",
+                "error"
             )
+            return redirect(url_for(
+                "take_quiz",
+                quiz_id=quiz_id
+            ))
 
-            if selected not in [0, 1, 2, 3]:
+        is_valid, result_or_msg, score = validate_and_score_quiz(
+            questions,
+            submitted_answers
+        )
 
-                flash(
-                    "Please answer all questions.",
-                    "error"
-                )
-
-                return redirect(url_for(
-                    "take_quiz",
-                    quiz_id=quiz_id
-                ))
-
-            answers.append(selected)
-
-            if selected == question["correct_index"]:
-
-                score += 1
+        if not is_valid:
+            flash(
+                result_or_msg,
+                "error"
+            )
+            return redirect(url_for(
+                "take_quiz",
+                quiz_id=quiz_id
+            ))
 
         conn = get_db_connection()
 
@@ -2788,7 +2892,7 @@ def take_quiz(quiz_id):
                 WHERE id = ?
                 AND completed = 0
             """, (
-                json.dumps(answers),
+                json.dumps(result_or_msg),
                 score,
                 quiz_id
             ))
@@ -2806,7 +2910,8 @@ def take_quiz(quiz_id):
     public_questions = [
         {
             "question": item["question"],
-            "options": item["options"]
+            "options": item["options"],
+            "option_letters": _option_letters(len(item["options"]))
         }
         for item in questions
     ]
@@ -2848,11 +2953,11 @@ def quiz_result(quiz_id):
             quiz_id=quiz_id
         ))
 
-    questions = json.loads(
+    questions = _safe_json_list(
         quiz["questions"]
     )
 
-    answers = json.loads(
+    answers = _safe_json_list(
         quiz["student_answers"]
     )
 
@@ -2860,34 +2965,85 @@ def quiz_result(quiz_id):
 
     for index, question in enumerate(questions):
 
+        if not isinstance(question, dict):
+            question = {}
+
+        options = question.get("options")
+        if not isinstance(options, list):
+            options = []
+        options = [str(option) for option in options]
+
+        correct_index = question.get("correct_index")
+        if (
+            isinstance(correct_index, int)
+            and not isinstance(correct_index, bool)
+            and 0 <= correct_index < len(options)
+        ):
+            correct = correct_index
+        else:
+            correct = -1
+
+        raw_selected = answers[index] if index < len(answers) else -1
+        if (
+            isinstance(raw_selected, int)
+            and not isinstance(raw_selected, bool)
+            and 0 <= raw_selected < len(options)
+        ):
+            selected = raw_selected
+        else:
+            selected = -1
+
+        is_unanswered = selected == -1
+
         results.append({
 
-            "question": question["question"],
+            "question": str(question.get("question") or ""),
 
-            "options": question["options"],
+            "options": options,
 
-            "selected": answers[index],
+            "option_letters": _option_letters(len(options)),
 
-            "correct": question["correct_index"],
+            "selected": selected,
 
-            "explanation": question["explanation"],
+            "correct": correct,
+
+            "explanation": str(question.get("explanation") or ""),
 
             "is_correct": (
-                answers[index]
-                == question["correct_index"]
-            )
+                not is_unanswered
+                and correct != -1
+                and selected == correct
+            ),
+
+            "is_unanswered": is_unanswered
 
         })
 
-    percentage = round(
-        quiz["score"]
-        * 100
-        / quiz["question_count"]
-    ) if quiz["question_count"] else 0
+    try:
+        total_questions = int(quiz["question_count"])
+    except (TypeError, ValueError):
+        total_questions = 0
+
+    if total_questions <= 0:
+        total_questions = len(questions)
+
+    try:
+        score = int(quiz["score"])
+    except (TypeError, ValueError):
+        score = 0
+
+    percentage = calculate_quiz_percentage(
+        score,
+        total_questions
+    )
+
+    quiz_view = dict(quiz)
+    quiz_view["score"] = score
+    quiz_view["question_count"] = total_questions
 
     return render_template(
         "quiz_result.html",
-        quiz=quiz,
+        quiz=quiz_view,
         results=results,
         percentage=percentage,
         name=session["user_name"]
