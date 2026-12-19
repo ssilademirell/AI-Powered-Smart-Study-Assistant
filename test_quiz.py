@@ -102,7 +102,7 @@ class TestQuizValidationAndScoring(unittest.TestCase):
             invalid_answers
         )
         self.assertFalse(is_valid)
-        self.assertIn("Soru 2", error_msg)
+        self.assertIn("Question 2", error_msg)
         self.assertEqual(score, 0)
 
     def test_question_count_mismatch_fewer_and_more(self):
@@ -134,7 +134,7 @@ class TestQuizValidationAndScoring(unittest.TestCase):
             out_of_upper_bound
         )
         self.assertFalse(is_valid_high)
-        self.assertIn("Soru 3", msg_high)
+        self.assertIn("Question 3", msg_high)
         self.assertEqual(score_high, 0)
 
         negative_option = [1, -1, 0, 2, 2]
@@ -143,7 +143,7 @@ class TestQuizValidationAndScoring(unittest.TestCase):
             negative_option
         )
         self.assertFalse(is_valid_neg)
-        self.assertIn("Soru 2", msg_neg)
+        self.assertIn("Question 2", msg_neg)
         self.assertEqual(score_neg, 0)
 
     def test_boolean_option_rejected(self):
@@ -153,7 +153,7 @@ class TestQuizValidationAndScoring(unittest.TestCase):
             bool_answers
         )
         self.assertFalse(is_valid)
-        self.assertIn("Soru 1", msg)
+        self.assertIn("Question 1", msg)
         self.assertEqual(score, 0)
 
     def test_percentage_calculation_safe_for_zero_total(self):
@@ -462,7 +462,7 @@ class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
         html = response.get_data(as_text=True)
         self.assertIn("80%", html)
         self.assertIn("You answered 4", html)
-        self.assertNotIn("Boş / Yanıtlanmadı", html)
+        self.assertNotIn("Unanswered", html)
 
     def test_result_page_handles_missing_student_answers(self):
         material_id = self._login_and_create_material()
@@ -478,7 +478,7 @@ class TestQuizGenerationRetryAndTempDB(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
         self.assertIn("0%", html)
-        self.assertIn("Boş / Yanıtlanmadı", html)
+        self.assertIn("Unanswered", html)
 
     def test_result_page_handles_zero_question_count(self):
         material_id = self._login_and_create_material()

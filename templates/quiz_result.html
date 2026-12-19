@@ -6,7 +6,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>Quiz Results | Smart Study AI</title>
+    <title>Quiz Results | Smart Study Assistant</title>
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='css/style.css') }}">
@@ -114,7 +114,7 @@
                     {% elif result['is_unanswered'] %}
 
                         <span class="answer-badge incorrect">
-                            Boş / Yanıtlanmadı
+                            Unanswered
                         </span>
 
                     {% else %}
@@ -164,7 +164,7 @@
 
                     <p class="unanswered-answer">
                         <strong>Your Answer:</strong>
-                        Boş / Yanıtlanmadı
+                        Unanswered
                     </p>
 
                 {% endif %}

@@ -28,6 +28,7 @@ from flask import (
     flash,
     abort,
     send_file,
+    Response,
     Blueprint,
     jsonify
 )
@@ -1574,8 +1575,40 @@ def delete_course(course_id):
 
 
 # ==========================================
-# STUDY MATERIALS / PDF UPLOAD
+# STUDY MATERIALS
 # ==========================================
+
+def save_course_material(course_id, filename, content, pdf_data, page_count):
+    conn = get_db_connection()
+    try:
+        conn.execute("""
+            INSERT INTO materials (course_id, filename, content, pdf_data, page_count)
+            VALUES (?, ?, ?, ?, ?)
+        """, (course_id, filename, content, pdf_data, page_count))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def save_written_note(course_id):
+    title = request.form.get("note_title", "").strip()
+    content = request.form.get("note_content", "")
+
+    if not title:
+        flash("Please enter a title for the note.", "error")
+    elif len(title) > 100:
+        flash("Note titles must be 100 characters or fewer.", "error")
+    elif not content.strip():
+        flash("Please enter some text for the note.", "error")
+    elif len(content) > 100_000:
+        flash("Notes must be 100,000 characters or fewer.", "error")
+    else:
+        # A text note has no PDF attachment or pages in the existing schema.
+        save_course_material(course_id, title, content, b"", 0)
+        flash("Written note saved successfully!", "success")
+
+    return redirect(url_for("materials", course_id=course_id))
+
 
 @app.route(
     "/courses/<int:course_id>/materials",
@@ -1609,6 +1642,12 @@ def materials(course_id):
     if request.method == "POST":
 
         check_csrf()
+
+        material_type = request.form.get("material_type", "pdf")
+        if material_type == "text":
+            return save_written_note(course_id)
+        if material_type != "pdf":
+            abort(400, description="Unsupported material type.")
 
         file = request.files.get(
             "pdf_file"
@@ -1743,32 +1782,7 @@ def materials(course_id):
                 course_id=course_id
             ))
 
-        conn = get_db_connection()
-
-        try:
-
-            conn.execute("""
-                INSERT INTO materials
-                (
-                    course_id,
-                    filename,
-                    content,
-                    pdf_data,
-                    page_count
-                )
-                VALUES (?, ?, ?, ?, ?)
-            """, (
-                course_id,
-                filename,
-                content,
-                pdf_data,
-                page_count
-            ))
-
-            conn.commit()
-
-        finally:
-            conn.close()
+        save_course_material(course_id, filename, content, pdf_data, page_count)
 
         flash(
             "PDF uploaded successfully!",
@@ -1787,6 +1801,7 @@ def materials(course_id):
                filename,
                page_count,
                uploaded_at,
+               CASE WHEN page_count = 0 THEN 'text' ELSE 'pdf' END AS material_type,
                content AS preview
         FROM materials
         WHERE course_id = ?
@@ -1869,7 +1884,7 @@ def delete_material(material_id):
 
 
 # ==========================================
-# VIEW ORIGINAL PDF
+# VIEW ORIGINAL MATERIAL
 # ==========================================
 
 @app.route(
@@ -1887,7 +1902,9 @@ def view_material(material_id):
 
     material = conn.execute("""
         SELECT materials.filename,
-               materials.pdf_data
+               materials.pdf_data,
+               materials.page_count,
+               materials.content
         FROM materials
         JOIN courses
             ON courses.id = materials.course_id
@@ -1902,6 +1919,13 @@ def view_material(material_id):
 
     if not material:
         abort(404)
+
+    if material["page_count"] == 0:
+        return Response(
+            material["content"],
+            mimetype="text/plain",
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
 
     return send_file(
         BytesIO(material["pdf_data"]),
@@ -1933,6 +1957,7 @@ def summary(material_id):
         SELECT materials.id,
                materials.filename,
                materials.content,
+               materials.page_count,
                materials.course_id,
                courses.name AS course_name
         FROM materials
@@ -1968,7 +1993,19 @@ def summary(material_id):
 
         try:
 
-            if len(material["content"]) > 100000:
+            content = (material["content"] or "").strip()
+
+            if not content:
+                flash(
+                    "The study material is empty.",
+                    "error"
+                )
+                return redirect(url_for(
+                    "summary",
+                    material_id=material_id
+                ))
+
+            if len(content) > 100000:
 
                 flash(
                     "This document is too long for a single summary.",
@@ -1981,7 +2018,7 @@ def summary(material_id):
                 ))
 
             result = generate_summary(
-                material["content"],
+                content,
                 language
             )
 
@@ -2757,7 +2794,7 @@ def _option_letters(count):
 
 def validate_and_score_quiz(questions, submitted_answers):
     if not questions or len(submitted_answers) != len(questions):
-        return False, "Lütfen tüm soruları yanıtlayın.", 0
+        return False, "Please answer all questions.", 0
 
     cleaned_answers = []
     score = 0
@@ -2767,10 +2804,10 @@ def validate_and_score_quiz(questions, submitted_answers):
         raw_val = submitted_answers[index]
 
         if raw_val is None or not isinstance(raw_val, int) or isinstance(raw_val, bool):
-            return False, f"Soru {index + 1} için geçersiz yanıt formatı.", 0
+            return False, f"Question {index + 1} has an invalid answer format.", 0
 
         if raw_val < 0 or raw_val >= len(options):
-            return False, f"Soru {index + 1} için geçersiz seçenek seçildi.", 0
+            return False, f"Question {index + 1} has an invalid selection.", 0
 
         cleaned_answers.append(raw_val)
         if raw_val == question["correct_index"]:
@@ -2820,7 +2857,7 @@ def take_quiz(quiz_id):
 
         if any(answer is None for answer in submitted_answers):
             flash(
-                "Lütfen tüm soruları yanıtlayın.",
+                "Please answer all questions.",
                 "error"
             )
             return redirect(url_for(
