@@ -817,6 +817,53 @@ button:hover {
     background: #6042b5;
 }
 
+.quiz-review-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    padding: 22px 26px;
+    margin-bottom: 26px;
+    background: #f0faf5;
+    border: 1px solid #d5eade;
+    border-left: 4px solid #39745a;
+    border-radius: 16px;
+}
+
+.quiz-review-card h2 {
+    margin: 0 0 6px;
+    color: #254e3a;
+    font-size: 20px;
+}
+
+.quiz-review-card p {
+    margin: 0;
+    color: #3e6954;
+    line-height: 1.5;
+}
+
+.quiz-review-card form {
+    margin: 0;
+}
+
+.quiz-review-card button {
+    width: auto;
+    border: 0;
+    background: #35684f;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.quiz-review-card button:hover,
+.quiz-review-card button:focus-visible {
+    background: #254e3a;
+}
+
+.review-recovery {
+    font-weight: 600;
+}
+
 .text-preview pre {
     max-height: 600px;
     overflow-y: auto;

@@ -96,6 +96,16 @@ def init_db():
         )
     """)
     conn.execute("""
+        CREATE TABLE IF NOT EXISTS quiz_reviews (
+            source_quiz_id INTEGER PRIMARY KEY,
+            review_quiz_id INTEGER NOT NULL UNIQUE,
+            FOREIGN KEY (source_quiz_id)
+                REFERENCES quizzes(id) ON DELETE CASCADE,
+            FOREIGN KEY (review_quiz_id)
+                REFERENCES quizzes(id) ON DELETE CASCADE
+        )
+    """)
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS study_topics (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             course_id INTEGER NOT NULL,

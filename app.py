@@ -1,4 +1,5 @@
 import os
+import random
 import re
 import secrets
 import sqlite3
@@ -1383,6 +1384,8 @@ def dashboard():
             LIMIT 1
         """, (user_id,)).fetchone()
 
+        next_quiz_review = get_next_quiz_review(conn, user_id)
+
     finally:
         conn.close()
 
@@ -1413,6 +1416,7 @@ def dashboard():
         completed_session_count=completed_session_count,
         planner_progress=planner_progress,
         next_study_task=next_study_task,
+        next_quiz_review=next_quiz_review,
     )
 
 
@@ -2709,12 +2713,15 @@ def quizzes_home():
                    quizzes.score,
                    quizzes.completed,
                    quizzes.created_at,
-                   materials.filename
+                   materials.filename,
+                   review.source_quiz_id AS review_of
             FROM quizzes
             JOIN materials
                 ON materials.id = quizzes.material_id
             JOIN courses
                 ON courses.id = materials.course_id
+            LEFT JOIN quiz_reviews AS review
+                ON review.review_quiz_id = quizzes.id
             WHERE courses.user_id = ?
             ORDER BY quizzes.id DESC
         """, (
@@ -2740,21 +2747,29 @@ def quizzes_home():
 # GET USER QUIZ
 # ==========================================
 
-def get_user_quiz(quiz_id):
+def get_user_quiz(quiz_id, conn=None):
 
-    conn = get_db_connection()
+    owns_connection = conn is None
+    if owns_connection:
+        conn = get_db_connection()
 
     try:
 
         return conn.execute("""
             SELECT quizzes.*,
                    materials.filename,
-                   courses.name AS course_name
+                   courses.name AS course_name,
+                   previous_review.source_quiz_id AS review_of,
+                   next_review.review_quiz_id AS focused_review_id
             FROM quizzes
             JOIN materials
                 ON materials.id = quizzes.material_id
             JOIN courses
                 ON courses.id = materials.course_id
+            LEFT JOIN quiz_reviews AS previous_review
+                ON previous_review.review_quiz_id = quizzes.id
+            LEFT JOIN quiz_reviews AS next_review
+                ON next_review.source_quiz_id = quizzes.id
             WHERE quizzes.id = ?
             AND courses.user_id = ?
         """, (
@@ -2763,7 +2778,8 @@ def get_user_quiz(quiz_id):
         )).fetchone()
 
     finally:
-        conn.close()
+        if owns_connection:
+            conn.close()
 
 
 # ==========================================
@@ -2806,6 +2822,117 @@ def _option_letters(count):
         letters[index] if index < len(letters) else str(index + 1)
         for index in range(count)
     ]
+
+
+def build_quiz_results(quiz):
+    questions = _safe_json_list(
+        quiz["questions"]
+    )
+
+    answers = _safe_json_list(
+        quiz["student_answers"]
+    )
+
+    results = []
+
+    for index, question in enumerate(questions):
+
+        if not isinstance(question, dict):
+            question = {}
+
+        options = question.get("options")
+        if not isinstance(options, list):
+            options = []
+        options = [str(option) for option in options]
+
+        correct_index = question.get("correct_index")
+        if (
+            isinstance(correct_index, int)
+            and not isinstance(correct_index, bool)
+            and 0 <= correct_index < len(options)
+        ):
+            correct = correct_index
+        else:
+            correct = -1
+
+        raw_selected = answers[index] if index < len(answers) else -1
+        if (
+            isinstance(raw_selected, int)
+            and not isinstance(raw_selected, bool)
+            and 0 <= raw_selected < len(options)
+        ):
+            selected = raw_selected
+        else:
+            selected = -1
+
+        is_unanswered = selected == -1
+
+        results.append({
+
+            "question": str(question.get("question") or ""),
+
+            "options": options,
+
+            "option_letters": _option_letters(len(options)),
+
+            "selected": selected,
+
+            "correct": correct,
+
+            "explanation": str(question.get("explanation") or ""),
+
+            "is_correct": (
+                not is_unanswered
+                and correct != -1
+                and selected == correct
+            ),
+
+            "is_unanswered": is_unanswered
+
+        })
+
+    return results
+
+
+def missed_quiz_questions(results):
+    return [
+        result for result in results
+        if not result["is_correct"]
+        and result["question"].strip()
+        and result["correct"] >= 0
+        and len(result["options"]) >= 2
+        and len(set(result["options"])) == len(result["options"])
+    ]
+
+
+def get_next_quiz_review(conn, user_id):
+    candidates = conn.execute("""
+        SELECT quizzes.id, quizzes.questions, quizzes.student_answers,
+               materials.filename, courses.name AS course_name,
+               quiz_reviews.review_quiz_id
+        FROM quizzes
+        JOIN materials ON materials.id = quizzes.material_id
+        JOIN courses ON courses.id = materials.course_id
+        LEFT JOIN quiz_reviews ON quiz_reviews.source_quiz_id = quizzes.id
+        LEFT JOIN quizzes AS review ON review.id = quiz_reviews.review_quiz_id
+        WHERE courses.user_id = ?
+          AND quizzes.completed = 1
+          AND quizzes.score < quizzes.question_count
+          AND (review.id IS NULL OR review.completed = 0)
+        ORDER BY quizzes.id DESC
+    """, (user_id,)).fetchall()
+
+    for quiz in candidates:
+        missed_count = len(missed_quiz_questions(build_quiz_results(quiz)))
+        if missed_count:
+            return {
+                "id": quiz["id"],
+                "filename": quiz["filename"],
+                "course_name": quiz["course_name"],
+                "review_id": quiz["review_quiz_id"],
+                "missed_count": missed_count,
+            }
+    return None
 
 
 def validate_and_score_quiz(questions, submitted_answers):
@@ -2969,71 +3096,7 @@ def quiz_result(quiz_id):
             quiz_id=quiz_id
         ))
 
-    questions = _safe_json_list(
-        quiz["questions"]
-    )
-
-    answers = _safe_json_list(
-        quiz["student_answers"]
-    )
-
-    results = []
-
-    for index, question in enumerate(questions):
-
-        if not isinstance(question, dict):
-            question = {}
-
-        options = question.get("options")
-        if not isinstance(options, list):
-            options = []
-        options = [str(option) for option in options]
-
-        correct_index = question.get("correct_index")
-        if (
-            isinstance(correct_index, int)
-            and not isinstance(correct_index, bool)
-            and 0 <= correct_index < len(options)
-        ):
-            correct = correct_index
-        else:
-            correct = -1
-
-        raw_selected = answers[index] if index < len(answers) else -1
-        if (
-            isinstance(raw_selected, int)
-            and not isinstance(raw_selected, bool)
-            and 0 <= raw_selected < len(options)
-        ):
-            selected = raw_selected
-        else:
-            selected = -1
-
-        is_unanswered = selected == -1
-
-        results.append({
-
-            "question": str(question.get("question") or ""),
-
-            "options": options,
-
-            "option_letters": _option_letters(len(options)),
-
-            "selected": selected,
-
-            "correct": correct,
-
-            "explanation": str(question.get("explanation") or ""),
-
-            "is_correct": (
-                not is_unanswered
-                and correct != -1
-                and selected == correct
-            ),
-
-            "is_unanswered": is_unanswered
-
-        })
+    results = build_quiz_results(quiz)
 
     try:
         total_questions = int(quiz["question_count"])
@@ -3041,7 +3104,7 @@ def quiz_result(quiz_id):
         total_questions = 0
 
     if total_questions <= 0:
-        total_questions = len(questions)
+        total_questions = len(results)
 
     try:
         score = int(quiz["score"])
@@ -3062,8 +3125,61 @@ def quiz_result(quiz_id):
         quiz=quiz_view,
         results=results,
         percentage=percentage,
+        missed_count=len(missed_quiz_questions(results)),
         name=session["user_name"]
     )
+
+
+@app.post("/quizzes/<int:quiz_id>/review")
+def create_focused_review(quiz_id):
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    check_csrf()
+    conn = get_db_connection()
+    try:
+        # Create the quiz and its link as one transaction. Repeated requests
+        # reuse the same review instead of creating duplicate attempts.
+        conn.execute("BEGIN IMMEDIATE")
+        quiz = get_user_quiz(quiz_id, conn)
+        if not quiz:
+            abort(404)
+        if not quiz["completed"]:
+            return redirect(url_for("take_quiz", quiz_id=quiz_id))
+        if quiz["focused_review_id"] is not None:
+            return redirect(url_for("take_quiz", quiz_id=quiz["focused_review_id"]))
+
+        missed = missed_quiz_questions(build_quiz_results(quiz))
+        if not missed:
+            flash("There are no missed questions to review.", "success")
+            return redirect(url_for("quiz_result", quiz_id=quiz_id))
+
+        questions = []
+        for result in missed:
+            options = list(enumerate(result["options"]))
+            random.shuffle(options)
+            original_indexes, shuffled_options = zip(*options)
+            questions.append({
+                "question": result["question"],
+                "options": list(shuffled_options),
+                "correct_index": original_indexes.index(result["correct"]),
+                "explanation": result["explanation"],
+            })
+
+        review_id = conn.execute("""
+            INSERT INTO quizzes (material_id, language, difficulty, question_count, questions)
+            VALUES (?, ?, ?, ?, ?)
+        """, (quiz["material_id"], quiz["language"], quiz["difficulty"], len(questions),
+              json.dumps(questions, ensure_ascii=False))).lastrowid
+        conn.execute("""
+            INSERT INTO quiz_reviews (source_quiz_id, review_quiz_id)
+            VALUES (?, ?)
+        """, (quiz_id, review_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+    return redirect(url_for("take_quiz", quiz_id=review_id))
 
 
 # ==========================================

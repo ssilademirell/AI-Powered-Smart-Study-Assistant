@@ -31,9 +31,15 @@
 
         </header>
 
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="alert {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
         <section class="quiz-result-hero">
 
-            <span class="label">QUIZ COMPLETED</span>
+            <span class="label">{{ 'FOCUSED REVIEW COMPLETED' if quiz['review_of'] else 'QUIZ COMPLETED' }}</span>
 
             <h2>
                 {% if percentage >= 80 %}
@@ -54,6 +60,13 @@
                 out of {{ quiz['question_count'] }}
                 questions correctly.
             </p>
+
+            {% if quiz['review_of'] %}
+                <p class="review-recovery" aria-live="polite">
+                    {{ quiz['score'] }} of {{ quiz['question_count'] }} previously missed questions corrected in this review.
+                </p>
+                <a class="view-pdf-button" href="{{ url_for('quiz_result', quiz_id=quiz['review_of']) }}">View Previous Quiz</a>
+            {% endif %}
 
             <a class="view-pdf-button"
                href="/quizzes">
@@ -92,6 +105,21 @@
             </div>
 
         </section>
+
+        {% if missed_count %}
+        <section class="quiz-review-card" aria-labelledby="review-heading">
+            <div>
+                <h2 id="review-heading">Focused Review</h2>
+                <p>Practice the {{ missed_count }} {{ 'question' if missed_count == 1 else 'questions' }} you missed, with shuffled answer choices.</p>
+            </div>
+            <form action="{{ url_for('create_focused_review', quiz_id=quiz['id']) }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="view-pdf-button" type="submit">
+                    {% if quiz['focused_review_id'] %}Open Focused Review{% else %}Review {{ missed_count }} missed {{ 'question' if missed_count == 1 else 'questions' }}{% endif %}
+                </button>
+            </form>
+        </section>
+        {% endif %}
 
         <h2>Review Your Answers</h2>
 

@@ -167,6 +167,25 @@
             {% endif %}
         </section>
 
+        {% if next_quiz_review %}
+        <section class="dash-progress-card dash-next-task dash-review-card" aria-labelledby="quiz-review-heading">
+            <div class="dash-next-task-details">
+                <h2 id="quiz-review-heading">Focused Review</h2>
+                <p class="dash-next-task-title">
+                    {{ next_quiz_review['missed_count'] }} missed {{ 'question' if next_quiz_review['missed_count'] == 1 else 'questions' }} to revisit
+                </p>
+                <p class="dash-next-task-meta">
+                    {{ next_quiz_review['course_name'] }} &middot; {{ next_quiz_review['filename'] }}
+                </p>
+            </div>
+            {% if next_quiz_review['review_id'] %}
+                <a class="dash-next-task-action dash-review-action" href="{{ url_for('take_quiz', quiz_id=next_quiz_review['review_id']) }}">Continue Review</a>
+            {% else %}
+                <a class="dash-next-task-action dash-review-action" href="{{ url_for('quiz_result', quiz_id=next_quiz_review['id']) }}">Review My Mistakes</a>
+            {% endif %}
+        </section>
+        {% endif %}
+
         <!-- LEARNING PROGRESS -->
 
         <section class="dash-progress-grid">

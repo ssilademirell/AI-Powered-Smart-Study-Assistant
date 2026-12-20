@@ -12,6 +12,7 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
 - **Course Management:** Create and organize courses from the dashboard.
 - **Study Materials (PDF & Written Notes):** Upload PDF lecture notes (max 10 MB, 200 pages) or add written notes directly. Both types can be previewed inline and opened in a new browser tab.
 - **AI-Powered Learning:** Generate summaries, practice quizzes, flashcards, and ask questions about your materials using the AI Assistant.
+- **Focused Review:** Revisit missed quiz questions with shuffled choices, track corrected answers, and resume pending reviews from the dashboard.
 - **Study Planner & Tracker:** Organize study tasks and track upcoming items directly from the dashboard.
 
 ## Prerequisites
@@ -75,3 +76,4 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
 4. **View & Study:**
    - Click **View Original PDF** or **View Full Note** to open the material in a new tab.
    - Use **Generate Summary**, **Quick Practice**, or **Ask AI** directly from any material card.
+5. **Review Your Mistakes:** After completing a quiz, choose **Review missed questions** to practice the questions you answered incorrectly. The review result shows how many previously missed questions you corrected.

@@ -25,7 +25,7 @@
 
             <div>
 
-                <h1>Practice Quiz</h1>
+                <h1>{{ 'Focused Review' if quiz['review_of'] else 'Practice Quiz' }}</h1>
 
                 <p>{{ quiz['filename'] }}</p>
 

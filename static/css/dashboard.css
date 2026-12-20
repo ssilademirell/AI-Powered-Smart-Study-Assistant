@@ -247,6 +247,21 @@
     background: #51358f;
 }
 
+.dash-review-card {
+    background: #f0faf5;
+    border-color: #d5eade;
+    border-left: 4px solid #39745a;
+}
+
+.dash-review-action {
+    background: #35684f;
+}
+
+.dash-review-action:hover,
+.dash-review-action:focus-visible {
+    background: #254e3a;
+}
+
 
 /* ==========================================
    SECTION HEADING
