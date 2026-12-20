@@ -197,6 +197,56 @@
     text-decoration: underline;
 }
 
+.dash-next-task {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    margin-bottom: 20px;
+    background: #f7f3ff;
+    border-color: #e4d9f8;
+}
+
+.dash-next-task-details {
+    flex: 1 1 230px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.dash-next-task h2 {
+    margin: 0 0 8px;
+    color: #25243b;
+    font-size: 18px;
+}
+
+.dash-next-task-title {
+    margin: 0 0 4px;
+    color: #25243b;
+    font-weight: 600;
+}
+
+.dash-next-task-meta {
+    margin: 0;
+    color: #625a77;
+    line-height: 1.5;
+    font-size: 14px;
+}
+
+.dash-next-task-action {
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: #6548b3;
+    color: #ffffff;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.dash-next-task-action:hover,
+.dash-next-task-action:focus-visible {
+    background: #51358f;
+}
+
 
 /* ==========================================
    SECTION HEADING
