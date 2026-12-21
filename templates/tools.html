@@ -66,12 +66,13 @@
   <form method="post" action="/courses/{{ c.id }}/sessions" class="picker">
     {{ token() }}
     <fieldset>
+      {% set suggested = 5 if workload and workload.limit and workload.limit-workload.done<15 else 15 %}
       <legend>Time available</legend>
       <div class="segment">
         {% for minutes in [5,15,30,60] %}<label><input type="radio"
                                                        name="minutes"
                                                        value="{{ minutes }}"
-                                                       {{ 'checked' if minutes==15 }}><span>{{ minutes }} min</span></label>{% endfor %}
+                                                       {{ 'checked' if minutes==suggested }}><span>{{ minutes }} min</span></label>{% endfor %}
       </div>
     </fieldset>
     <button>Start focus session {{ icon("arrow") }}</button>

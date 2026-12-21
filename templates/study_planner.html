@@ -20,6 +20,36 @@
         <button>Create plan</button>
       </form>
     </details>
+    <section class="panel" id="availability">
+      <details>
+        <summary>{{ 'Edit weekly availability' if limits else 'Set weekly availability · Optional' }}</summary>
+        <p>Minutes per day across all courses. Use 0 for a day off. Saving moves unfinished tasks before upcoming exams, starting with earlier exams and weak topics. Completed tasks stay in place.</p>
+        <form method="post" action="/study-planner/availability" class="stack">
+          {{ token() }}
+          <div class="week">
+            {% for weekday in weekdays %}
+              <label>{{ weekday }}<input type="number" name="day_{{ loop.index0 }}" min="0" max="720" required value="{{ limits[loop.index0] if limits else 60 }}"></label>
+            {% endfor %}
+          </div>
+          <div class="line"><button>Save & rebalance</button>
+            {% if limits %}<button class="soft" name="disable" value="1" formnovalidate>Remove shared limits</button>{% endif %}
+          </div>
+        </form>
+      </details>
+      {% if week %}
+        <div class="between links"><h3>Next 7 days</h3><small>Planned / available minutes</small></div>
+        <div class="week">
+          {% for d in week %}
+            <div class="day">
+              <small>{{ d.label }}</small>
+              <strong>{{ d.used ~ ' / ' ~ d.limit if d.limit or d.used else 'Day off' }}</strong>
+              {% if d.limit %}{{ meter(100*d.used/d.limit, d.label) }}{% endif %}
+              {% for course,minutes in d.allocations %}<small>{{ course }} · {{ minutes }}m</small>{% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
     {% if selected_plan %}
       <section class="panel">
         <form method="get" class="line end"><label class="grow">Saved plans<select name="plan_id">{% for p in plans %}<option value="{{ p.id }}" {{ 'selected' if p.id==selected_plan.id }}>{{ p.course_name }} · {{ p.exam_date }} · #{{ p.id }}</option>{% endfor %}</select></label><button class="soft">Open plan</button></form>
@@ -29,8 +59,8 @@
         <div class="between">
           <form method="post"
                 action="/study-planner/{{ selected_plan.id }}/reorganize"
-                data-confirm="Reassign unfinished tasks from today and prioritize weak topics?">
-            {{ token() }}<button>Reorganize plan</button>
+                data-confirm="Reassign unfinished tasks {{ 'across all upcoming exams' if limits else 'in this plan' }} from today and prioritize weak topics?">
+            {{ token() }}<button>{{ 'Rebalance all plans' if limits else 'Reorganize plan' }}</button>
           </form>
           <a href="/exams?course_id={{ selected_plan.course_id }}">Exam prep →</a>
           <form method="post"

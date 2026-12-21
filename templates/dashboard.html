@@ -8,6 +8,13 @@
     <h2>Welcome back, {{ session.user_name.split()[0] }}.</h2>
     <span class="line muted">{{ icon("calendar") }} {{ today.strftime("%A, %d %B") }}</span>
   </div>
+  {% if workload %}
+    <div class="notice between">
+      <span>{{ workload.done }} / {{ workload.used }} planned minutes complete · {{ workload.limit ~ ' min available today' if workload.limit else 'Day off' }}
+        {% if overdue %} · {{ overdue }} overdue{% endif %}</span>
+      <a href="/study-planner#availability">{{ 'Replan missed tasks' if overdue else 'View week' }} →</a>
+    </div>
+  {% endif %}
   {% for r in active %}
     <div class="notice between"><span>{{ r.name }} · {{ 'Mock exam' if r.mode=='exam' else 'Card review' if r.mode=='cards' else 'Focus session' }}</span><a href="/sessions/{{ r.id }}">Resume →</a></div>
   {% endfor %}

@@ -17,6 +17,7 @@ from flask import (
 )
 
 from ai_service import generate_quiz_batch
+from availability import limits_for, rebalance
 from database import get_db_connection
 from learning import insights, overview, prioritize, rows
 from quiz_logic import build_quiz_results
@@ -122,6 +123,14 @@ def reorganize(pid):
         ).fetchone()
         if not plan:
             abort(404)
+        limits = limits_for(conn, session["user_id"])
+        if limits:
+            try:
+                rebalance(conn, session["user_id"], limits)
+                flash("Rebalanced unfinished work across all upcoming exams.", "success")
+            except ValueError as error:
+                flash(str(error), "error")
+            return redirect(url_for("planner.planner_home", plan_id=pid))
         course = own_course(conn, plan["course_id"])
         today = date.today()
         exam = date.fromisoformat(plan["exam_date"])

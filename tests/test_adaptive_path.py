@@ -198,3 +198,82 @@ class StudyPathTests(unittest.TestCase):
         self.assertTrue(course["bank"][0]["checked"])
         self.assertEqual(len(course["bank"]), 3)
         self.assertEqual(course["accuracy"], 67)
+
+    def week(self, minutes=30, day_off=None):
+        return {f"day_{i}": 0 if i == day_off else minutes for i in range(7)}
+
+    def add_plan(self, cid, days, items):
+        due = (date.today() + timedelta(days=days)).isoformat()
+        pid = self.execute(
+            "INSERT INTO study_plans(course_id,exam_date,daily_minutes) VALUES(?,?,60)", (cid, due)
+        ).lastrowid
+        self.conn.executemany(
+            """INSERT INTO study_plan_tasks(plan_id,title,study_date,duration,completed)
+                         VALUES(?,?,'2020-01-01',?,?)""",
+            [(pid, *item) for item in items],
+        )
+        self.conn.commit()
+        return pid
+
+    def test_week_balances_courses_skips_days_and_preserves_completed_tasks(self):
+        self.execute("INSERT INTO courses(user_id,name,code) VALUES(1,'Python','PY')")
+        self.add_plan(
+            1,
+            6,
+            [
+                ("Joins", 30, 0),
+                ("Transactions", 30, 0),
+                ("Done", 25, 1),
+                ("Final Review & Quick Practice", 30, 0),
+            ],
+        )
+        self.add_plan(3, 2, [("Functions", 30, 0)])
+        self.add_plan(2, 2, [("Other account", 30, 0)])
+        today = date.today()
+        settings = self.week(30, day_off=today.weekday())
+        self.post("/study-planner/availability", **settings)
+        dates = dict(self.execute("SELECT title,study_date FROM study_plan_tasks"))
+        self.assertEqual(dates["Other account"], "2020-01-01")
+        self.assertEqual(dates["Done"], "2020-01-01")
+        self.assertEqual(dates["Functions"], (today + timedelta(days=1)).isoformat())
+        self.assertLess(dates["Transactions"], dates["Joins"])
+        self.assertEqual(
+            dates["Final Review & Quick Practice"], (today + timedelta(days=5)).isoformat()
+        )
+        self.assertIn("Day off", self.html("/study-planner"))
+        self.assertIn("View week", self.html("/dashboard"))
+        self.execute("UPDATE study_plan_tasks SET study_date='2020-01-02' WHERE title='Functions'")
+        self.conn.commit()
+        self.post("/study-planner/1/reorganize")
+        self.assertEqual(dates, dict(self.execute("SELECT title,study_date FROM study_plan_tasks")))
+        self.post("/study-planner/availability", disable=1)
+        self.assertEqual(self.execute("SELECT count(*) FROM weekly_limits").fetchone()[0], 0)
+
+    def test_rejected_week_keeps_settings_and_schedule(self):
+        self.add_plan(1, 2, [("Transactions", 30, 0), ("Joins", 30, 0)])
+        self.post("/study-planner/availability", **self.week(30))
+        before = list(self.execute("SELECT * FROM study_plan_tasks"))
+        self.post("/study-planner/availability", **self.week(15))
+        self.assertIn("Could not fit", self.html("/study-planner"))
+        self.assertEqual(before, list(self.execute("SELECT * FROM study_plan_tasks")))
+        self.assertEqual(self.execute("SELECT sum(minutes) FROM weekly_limits").fetchone()[0], 210)
+        self.assertEqual(self.post("/study-planner/availability", **self.week(-1)).status_code, 400)
+        self.assertEqual(self.client.post("/study-planner/availability").status_code, 400)
+
+    def test_new_plans_use_saved_limits_and_do_not_displace_done_work(self):
+        self.post("/study-planner/availability", **self.week(15))
+        self.execute("INSERT INTO study_topics(course_id,title) VALUES(1,'Transactions')")
+        self.conn.commit()
+        fields = dict(
+            course_id=1, exam_date=(date.today() + timedelta(days=2)).isoformat(), daily_minutes=60
+        )
+        self.post("/study-planner", **fields)
+        tasks = list(self.execute("SELECT * FROM study_plan_tasks"))
+        self.assertEqual([t["duration"] for t in tasks], [15, 15])
+        self.execute("UPDATE study_plan_tasks SET completed=1 WHERE id=1")
+        self.conn.commit()
+        self.post("/study-planner", **fields)
+        self.assertEqual(self.execute("SELECT count(*) FROM study_plans").fetchone()[0], 1)
+        self.assertEqual(
+            self.execute("SELECT completed FROM study_plan_tasks WHERE id=1").fetchone()[0], 1
+        )

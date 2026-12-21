@@ -25,6 +25,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from adaptive_quiz import build_set, difficulty_for
 from ai_service import SUMMARY_FORMATS, answer_question, generate_quiz, generate_summary
+from availability import limits_for, week_view
 from course_setup import add_materials, extract_topics, parse_pdf, store_topics
 from database import get_db_connection, init_db
 from database import init_flashcards as init_flashcards
@@ -253,7 +254,10 @@ def dashboard():
         return redirect(url_for("login"))
     conn = get_db_connection()
     try:
-        return render_template("dashboard.html", **overview(conn, session["user_id"]))
+        uid = session["user_id"]
+        limits = limits_for(conn, uid)
+        workload = week_view(conn, uid, limits)[0] if limits else None
+        return render_template("dashboard.html", workload=workload, **overview(conn, uid))
     finally:
         conn.close()
 
