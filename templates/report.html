@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ {'progress':'Learning progress','mistakes':'Mistake notebook','exams':'Exam preparation'}[section] }}{% endblock %}
+{% block toolbar %}{% if request.args.course_id %}<a href="/{{ section }}">All courses</a>{% endif %}{% endblock %}
+{% block content %}
+  {% if section=="mistakes" %}<p>Original mistakes stay here after a successful retry. Each review counts separately from the first score.</p>{% endif %}
+  {% for c in courses %}
+    <section class="panel">
+      <div class="between">
+        <div>
+          <div class="eyebrow">{{ c.code }}</div>
+          <h2>{{ c.name }}</h2>
+        </div>
+        <a href="/courses/{{ c.id }}/materials">Course workspace →</a>
+      </div>
+      {% if section=="mistakes" %}
+        {% for q in c.mistakes|sort(attribute='recovered') %}
+          <details class="entry">
+            <summary><span class="tag {{ 'warn' if not q.recovered }}">{{ 'Corrected' if q.recovered else 'Review' }}</span> {{ q.question }}</summary>
+            <p>{{ q.topic }} · {{ q.attempts }} attempts · {{ q.filename }}</p>
+            <p>Your first answer · {{ q.options[q.selected] if q.selected>=0 else 'Unanswered' }}</p>
+            <strong>Correct answer · {{ q.options[q.correct] }}</strong>
+            <p>{{ q.explanation }}</p>
+            {{ evidence(q.mid,q) }}
+            <div class="line">
+              {{ practice(q.qid,q.idx) }}
+              {% if not q.recovered %}<form method="post" action="/quizzes/{{ q.latest }}/review">{{ token() }}<button>Retry missed set</button></form>{% endif %}
+              <a href="/materials/view/{{ q.mid }}" target="_blank" rel="noopener">Open source ↗</a>
+            </div>
+          </details>
+      {% else %}<p>No mistakes recorded for this course.</p><a href="/quizzes">Practice →</a>{% endfor %}
+      {% else %}
+        {% if section=="exams" %}
+          <div class="row">
+            <div class="grow">
+              <h3>{{ c.exam.exam_date if c.exam else 'No exam scheduled' }}</h3>
+              <small>{{ (c.exam.days ~ ' days left · ' ~ c.exam.done ~ '/' ~ c.exam.total ~ ' tasks complete') if c.exam else 'Set a date in your planner.' }}</small>
+            </div>
+            <a href="/study-planner{{ '?plan_id=' ~ c.exam.id if c.exam else '?course_id=' ~ c.id }}">Study planner →</a>
+          </div>
+        {% endif %}
+        <div class="metrics">
+          <div><strong>{{ (c.accuracy ~ '%') if c.bank else '—' }}</strong>First-attempt accuracy</div>
+          <div><strong>{{ c.covered }}/{{ c.topics|length }}</strong>Topics marked studied</div>
+          <div><strong>{{ c.mistakes|length-c.pending|length }}/{{ c.mistakes|length }}</strong>Mistakes corrected</div>
+          <div><strong>{{ c.cards|length }}</strong>Cards due</div>
+        </div>
+        {% if c.bank %}
+          <h3>{{ 'Topics to revisit' if section=='exams' else 'Topic accuracy' }}</h3>
+          {% for t in c.stats if section!='exams' or t.open or t.status=='Needs review' %}
+            <div class="row">
+              <div class="grow">{{ t.name }} <small>· {{ t.correct }}/{{ t.total }} correct</small></div>
+              <span class="tag {{ 'warn' if t.open }}">{{ t.status }}</span><strong>{{ t.accuracy }}%</strong>
+            </div>
+        {% else %}<p>No priority topics right now.</p>{% endfor %}
+        {% if section=="exams" %}
+          <h3>Mock exam</h3>
+          <p>Shuffled questions from completed quizzes, up to the number available. Answers appear at the end. Timed exams keep running when you leave.</p>
+          <form class="line end" method="post" action="/courses/{{ c.id }}/sessions">
+            {{ token() }}<input type="hidden" name="mode" value="exam">
+            <label>Questions<select name="count">{% for n in (5,10,15,20) %}<option>{{ n }}</option>{% endfor %}</select></label>
+            <label>Time limit<select name="minutes"><option value="0">Untimed</option>{% for n in (5,10,15,30,60) %}<option value="{{ n }}">{{ n }} min</option>{% endfor %}</select></label>
+            <button>Start mock exam {{ icon("arrow") }}</button>
+          </form>
+        {% else %}
+          <h3>Recent quizzes</h3>
+          {% if c.trend|length > 1 and c.trend[0].question_count and c.trend[1].question_count %}
+            {% set latest_pct = (100 * c.trend[0].score / c.trend[0].question_count)|round|int %}
+            {% set prior_pct = (100 * c.trend[1].score / c.trend[1].question_count)|round|int %}
+            <p>Last two quiz scores · {{ prior_pct }}% → {{ latest_pct }}%.
+            {% if c.pending %}Revisit {{ c.pending[0].topic }} next.{% endif %}</p>
+          {% endif %}
+          {% for q in c.trend[:6] %}<a class="row" href="/quizzes/{{ q.id }}/result"><div class="grow">{{ q.filename }}<br><small>{{ 'Completed ' ~ q.finished_at[:10] if q.finished_at else 'Created ' ~ q.created_at[:10] }}</small></div><div class="mini">{{ meter(100*q.score/q.question_count if q.question_count else 0,'Score') }}</div>{{ q.score }}/{{ q.question_count }} →</a>{% endfor %}
+        {% endif %}
+      {% else %}<p>Finish a quiz to unlock topic feedback and mock exams.</p><a href="/quizzes">Open quizzes →</a>{% endif %}
+      <div class="line links"><a href="/mistakes?course_id={{ c.id }}">Review mistakes</a>{% if c.materials %}<a href="/materials/{{ c.materials[0].id }}/summary?format=Exam+revision">Make a revision sheet</a>{% endif %}</div>
+    {% endif %}
+    </section>
+{% else %}{{ empty() }}{% endfor %}
+{% if past and section!="mistakes" %}
+  <section class="panel">
+    <h2>Session history</h2>
+    {% for r in past if section=='progress' or r.mode=='exam' %}<a class="row" href="/sessions/{{ r.id }}"><div class="grow">{{ r.name }} · {{ r.mode|title }}<br><small data-epoch="{{ r.finished }}"></small></div>{{ (r.score or 0) ~ '/' ~ r.questions ~ ' correct' if r.questions else 'View session' }} →</a>{% else %}<p>No finished exams yet.</p>{% endfor %}
+  </section>
+{% endif %}
+{% endblock %}

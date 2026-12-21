@@ -1,428 +1,147 @@
+const $ = (selector, root = document) => root.querySelector(selector);
+const nav = $('#sidebar');
 
-/* HOME PAGE */
-
-const startButton = document.getElementById("startButton");
-
-if (startButton) {
-    startButton.addEventListener("click", function () {
-        window.location.href = "/login";
-    });
+function menu(open) {
+  nav.classList.toggle('open', open);
+  $('#menu').setAttribute('aria-expanded', String(open));
+  $('#scrim').hidden = !open;
+  (open ? $('a', nav) : $('#menu')).focus();
 }
-
-
-/* DELETE CONFIRMATION */
-
-const deleteForms = document.querySelectorAll(".delete-form");
-
-deleteForms.forEach(function (form) {
-
-    form.addEventListener("submit", function (event) {
-
-        const confirmed = confirm(
-            "Are you sure you want to delete this item? This action cannot be undone."
-        );
-
-        if (!confirmed) {
-            event.preventDefault();
-        }
-
-    });
-
+$('#menu')?.addEventListener('click', () => menu(true));
+$('#scrim')?.addEventListener('click', () => menu(false));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && nav?.classList.contains('open')) menu(false);
+});
+$('.theme')?.addEventListener('click', () => {
+  const html = document.documentElement;
+  html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+  try {
+    localStorage.setItem('study-theme', html.dataset.theme);
+  } catch {}
 });
 
-
-/* AI SUMMARY INTERACTIONS */
-
-const summaryForm = document.getElementById("summaryForm");
-const generateButton = document.getElementById("generateButton");
-const loadingMessage = document.getElementById("loadingMessage");
-
-if (summaryForm && generateButton && loadingMessage) {
-
-    summaryForm.addEventListener("submit", function () {
-
-        generateButton.disabled = true;
-        generateButton.textContent = "Generating...";
-
-        loadingMessage.hidden = false;
-
-    });
-
+function reveal() {
+  const target = document.getElementById(location.hash.slice(1));
+  if (target?.tagName === 'DETAILS') target.open = true;
 }
-
-
-const copyButtons = document.querySelectorAll(
-    ".copy-summary-button"
-);
-
-copyButtons.forEach(function (button) {
-
-    button.addEventListener("click", async function () {
-
-        const targetId = button.dataset.target;
-        const target = document.getElementById(targetId);
-
-        if (!target) return;
-
-        const summaryText = target.textContent.trim();
-
-        try {
-
-            await navigator.clipboard.writeText(summaryText);
-
-            button.textContent = "Copied!";
-
-            setTimeout(function () {
-                button.textContent = "Copy Summary";
-            }, 2000);
-
-        } catch (error) {
-
-            button.textContent = "Copy failed";
-
-        }
-
-    });
-
+reveal();
+window.addEventListener('hashchange', reveal);
+document.querySelectorAll('[data-epoch]').forEach(el => {
+  el.textContent = new Date(Number(el.dataset.epoch) * 1000).toLocaleString();
 });
 
-
-/* AI ASSISTANT INTERACTIONS */
-
-const materialSelect =
-    document.getElementById("materialSelect");
-
-if (materialSelect) {
-
-    materialSelect.addEventListener("change", function () {
-
-        if (this.value) {
-            window.location.href = this.value;
-        }
-
+const draft = $('[data-draft]');
+let pending = Promise.resolve();
+if (draft) {
+  draft.addEventListener('change', () => {
+    const body = new FormData(draft);
+    $('#saving').textContent = 'Saving…';
+    pending = pending.then(async () => {
+      const response = await fetch(draft.dataset.draft, {
+        method: 'POST',
+        body
+      });
+      if (response.status !== 204) throw Error();
+      $('#saving').textContent = 'Saved';
+    }).catch(() => {
+      $('#saving').textContent = 'Unable to save. Stay on this page.';
     });
-
+  });
 }
-
-
-const chatMessages =
-    document.getElementById("chatMessages");
-
-if (chatMessages) {
-
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-
-}
-
-
-const chatQuestion =
-    document.getElementById("chatQuestion");
-
-const quickPrompts =
-    document.querySelectorAll(".quick-prompt");
-
-quickPrompts.forEach(function (button) {
-
-    button.addEventListener("click", function () {
-
-        if (chatQuestion) {
-
-            chatQuestion.value = button.dataset.prompt;
-            chatQuestion.focus();
-
-        }
-
-    });
-
-});
-
-
-const chatForm =
-    document.getElementById("chatForm");
-
-const sendMessageButton =
-    document.getElementById("sendMessageButton");
-
-const chatLoading =
-    document.getElementById("chatLoading");
-
-if (chatForm && sendMessageButton && chatLoading) {
-
-    chatForm.addEventListener("submit", function () {
-
-        sendMessageButton.disabled = true;
-        sendMessageButton.textContent = "Thinking...";
-        chatLoading.hidden = false;
-
-    });
-
-}
-
-
-/* QUIZ GENERATOR INTERACTIONS */
-
-const quizGeneratorForm =
-    document.getElementById("quizGeneratorForm");
-
-const generateQuizButton =
-    document.getElementById("generateQuizButton");
-
-const quizLoading =
-    document.getElementById("quizLoading");
-
-if (quizGeneratorForm && generateQuizButton && quizLoading) {
-
-    quizGeneratorForm.addEventListener(
-        "submit", async function (event) {
-
-            event.preventDefault();
-
-            if (generateQuizButton.disabled) return;
-
-            const progressBar =
-                document.getElementById("generationBar");
-
-            const progressPercent =
-                document.getElementById("generationPercent");
-
-            const progressStatus =
-                document.getElementById("generationStatus");
-
-            if (!progressBar ||
-                !progressPercent ||
-                !progressStatus) {
-
-                alert("Progress elements are missing.");
-                return;
-
-            }
-
-            const formData = new FormData(quizGeneratorForm);
-
-            generateQuizButton.disabled = true;
-
-            generateQuizButton.textContent =
-                "Generating Quiz...";
-
-            quizLoading.hidden = false;
-
-            let progress = 5;
-
-            function updateGenerationProgress() {
-
-                progressBar.style.width =
-                    progress + "%";
-
-                progressPercent.textContent =
-                    Math.floor(progress) + "%";
-
-                if (progress < 25) {
-
-                    progressStatus.textContent =
-                        "Preparing your document...";
-
-                } else if (progress < 55) {
-
-                    progressStatus.textContent =
-                        "Processing AI request...";
-
-                } else if (progress < 90) {
-
-                    progressStatus.textContent =
-                        "Waiting for AI-generated questions...";
-
-                } else {
-
-                    progressStatus.textContent =
-                        "Waiting for Gemini to respond...";
-
-                }
-
-            }
-
-            updateGenerationProgress();
-
-            const progressTimer = setInterval(function () {
-
-                if (progress < 30) {
-                    progress += 2;
-                } else if (progress < 60) {
-                    progress += 1;
-                } else {
-                    progress += 0.5;
-                }
-
-                progress = Math.min(progress, 95);
-
-                updateGenerationProgress();
-
-            }, 400);
-
-            let succeeded = false;
-
-            try {
-
-                const response = await fetch(
-                    quizGeneratorForm.action,
-                    {
-                        method: "POST",
-                        body: formData,
-                        credentials: "same-origin"
-                    }
-                );
-
-                const resultPath =
-                    new URL(response.url).pathname;
-
-                if (
-                    response.ok &&
-                    /^\/quizzes\/\d+\/?$/.test(resultPath)
-                ) {
-
-                    succeeded = true;
-
-                    progressBar.style.width = "100%";
-
-                    progressPercent.textContent = "100%";
-
-                    progressStatus.textContent =
-                        "Quiz generated successfully!";
-
-                    setTimeout(function () {
-
-                        window.location.href = response.url;
-
-                    }, 700);
-
-                } else if (resultPath === "/login") {
-
-                    window.location.href = "/login";
-
-                } else {
-
-                    progressStatus.textContent =
-                        "Quiz generation failed. Please try again.";
-
-                }
-
-            } catch (error) {
-
-                console.error("Quiz error:", error);
-
-                progressStatus.textContent =
-                    "Connection error. Please try again.";
-
-            } finally {
-
-                clearInterval(progressTimer);
-
-                if (!succeeded) {
-
-                    generateQuizButton.disabled = false;
-
-                    generateQuizButton.textContent =
-                        "Try Again";
-
-                }
-
-            }
-
-        }
-    );
-
-}
-
-
-/* QUIZ ANSWER PROGRESS */
-
-const takeQuizForm =
-    document.getElementById("takeQuizForm");
-
-if (takeQuizForm) {
-
-    const quizQuestions =
-        takeQuizForm.querySelectorAll(".quiz-question");
-
-    const quizProgressBar =
-        document.getElementById("quizProgressBar");
-
-    const quizProgressText =
-        document.getElementById("quizProgressText");
-
-    function updateQuizProgress() {
-
-        let answered = 0;
-
-        quizQuestions.forEach(function (question) {
-
-            const options =
-                question.querySelectorAll(".quiz-option");
-
-            options.forEach(function (option) {
-
-                option.classList.remove("selected");
-
-            });
-
-            const selected =
-                question.querySelector("input:checked");
-
-            if (selected) {
-
-                answered++;
-
-                const selectedOption =
-                    selected.closest(".quiz-option");
-
-                if (selectedOption) {
-                    selectedOption.classList.add("selected");
-                }
-
-            }
-
-        });
-
-        const total = quizQuestions.length;
-
-        const percentage = total
-            ? Math.round(answered / total * 100)
-            : 0;
-
-        if (quizProgressBar) {
-
-            quizProgressBar.style.width =
-                percentage + "%";
-
-        }
-
-        if (quizProgressText) {
-
-            quizProgressText.textContent =
-                answered + " / " + total +
-                " Answered (" + percentage + "%)";
-
-        }
-
+document.addEventListener('submit', async event => {
+  const form = event.target;
+  const message = form.dataset.confirm || (form.hasAttribute('data-remove') && 'Delete this topic?');
+  if (message && !confirm(message)) {
+    event.preventDefault();
+    return;
+  }
+  if (form.dataset.go) {
+    event.preventDefault();
+    location.assign(form.dataset.go + form.elements.material_id.value + (form.dataset.tail || ''));
+    return;
+  }
+  if (form.hasAttribute('data-rate')) {
+    event.preventDefault();
+    const body = new FormData(form, event.submitter);
+    const status = $('[role=status]', form);
+    form.querySelectorAll('button').forEach(el => el.disabled = true);
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        body
+      });
+      const result = await response.json();
+      if (!result.success) throw Error();
+      status.textContent = 'Next review · ' + result.due_at + ' UTC';
+      location.reload();
+    } catch {
+      status.textContent = 'Could not save this review. Please try again.';
+      form.querySelectorAll('button').forEach(el => el.disabled = false);
     }
+    return;
+  }
+  const file = $('input[type=file]', form)?.files[0];
+  if (file && file.size > 10 * 1024 * 1024) {
+    event.preventDefault();
+    alert('Choose a PDF under 10 MB.');
+    return;
+  }
+  if (form.method === 'post' && event.submitter) {
+    if (form.dataset.busy) {
+      event.preventDefault();
+      return;
+    }
+    form.dataset.busy = 'true';
+    event.submitter.textContent = 'Working…';
+    event.submitter.setAttribute('aria-busy', 'true');
+  }
+});
+window.addEventListener('pageshow', e => {
+  if (e.persisted && $('[data-busy]')) location.reload();
+});
+const countdown = $('[data-deadline]'),
+  timer = $('[data-timer]');
 
-    takeQuizForm.addEventListener(
-        "change", updateQuizProgress
-    );
+function clock(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+if (countdown) {
+  const tick = () => {
+    const seconds = Math.ceil(Number(countdown.dataset.deadline) - Date.now() / 1000);
+    countdown.textContent = clock(Math.max(0, seconds));
+    if (seconds <= 0) location.reload();
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+if (timer) {
+  const key = 'focus-clock-' + timer.dataset.run;
+  let left = Number(timer.dataset.timer),
+    until = 0;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    if (saved) {
+      left = saved.left;
+      until = saved.until;
+    }
+  } catch {}
 
-    takeQuizForm.addEventListener(
-        "submit", function (event) {
-
-            const confirmed = confirm(
-                "Are you sure you want to finish your quiz?"
-            );
-
-            if (!confirmed) {
-                event.preventDefault();
-            }
-
-        }
-    );
-
-    updateQuizProgress();
-
+  function refresh() {
+    if (until) left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    timer.textContent = left ? (until ? 'Pause ' : 'Start timer · ') + clock(left) : 'Time is up';
+    timer.disabled = !left;
+  }
+  timer.addEventListener('click', () => {
+    refresh();
+    until = until ? 0 : Date.now() + left * 1000;
+    try {
+      sessionStorage.setItem(key, JSON.stringify({
+        until,
+        left
+      }));
+    } catch {}
+    refresh();
+  });
+  refresh();
+  setInterval(refresh, 500);
 }

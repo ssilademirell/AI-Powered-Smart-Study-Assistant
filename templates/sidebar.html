@@ -1,92 +1,23 @@
-<aside class="sidebar">
-
-    <div class="sidebar-logo">
-
-        <h2>Smart Study Assistant</h2>
-
-    </div>
-
-    <div class="sidebar-label">
-
-        WORKSPACE
-
-    </div>
-
-    <nav class="sidebar-menu">
-
-        <a href="/dashboard"
-           class="{% if request.path == '/dashboard' %}active{% endif %}">
-
-            Dashboard
-
-        </a>
-
-        <a href="/courses"
-           class="{% if request.path.startswith('/courses') %}active{% endif %}">
-
-            My Courses
-
-        </a>
-
-        <a href="/assistant"
-           class="{% if request.path.startswith('/assistant') %}active{% endif %}">
-
-            AI Assistant
-
-        </a>
-
-        <a href="/summaries"
-           class="{% if request.path.startswith('/summaries') or '/summary' in request.path %}active{% endif %}">
-
-            Summaries
-
-        </a>
-
-        <a href="/quizzes"
-           class="{% if request.path.startswith('/quizzes') %}active{% endif %}">
-
-            Quick Practice
-
-        </a>
-
-        <a href="/study-tracker"
-           class="{% if request.path.startswith('/study-tracker') %}active{% endif %}">
-
-            Study Tracker
-
-        </a>
-
-        <a href="/flashcards"
-           class="{% if request.path.startswith('/flashcards') %}active{% endif %}">
-
-            Flashcards
-
-        </a>
-
-        <a href="/study-planner"
-           class="{% if request.path.startswith('/study-planner') %}active{% endif %}">
-
-            Study Planner
-
-        </a>
-
-    </nav>
-
-    <form method="POST"
-          action="{{ url_for('logout') }}"
-          class="logout-form">
-
-        <input type="hidden"
-               name="csrf_token"
-               value="{{ csrf_token() }}">
-
-        <button type="submit"
-                class="logout-button">
-
-            Sign Out
-
-        </button>
-
-    </form>
-
+<aside id="sidebar">
+  <a class="brand" href="/dashboard">
+  <img src="/static/mark.svg"
+       alt=""
+       width="38"
+       height="38"><span>Smart Study<small>Assistant</small></span></a>
+  <nav aria-label="Study tools">
+    {% for group,links in [
+      ('Workspace',[('Dashboard','/dashboard','grid'),('My courses','/courses','book'),('Study planner','/study-planner','calendar'),('Progress','/progress','chart')]),
+      ('Study tools',[('AI assistant','/assistant','chat'),('Summaries','/summaries','text'),('Flashcards','/flashcards','cards'),('Topic tracker','/study-tracker','check')]),
+      ('Practice',[('Quizzes','/quizzes','pen'),('Mistake notebook','/mistakes','bookmark'),('Exam prep','/exams','cap')])] %}
+      <div class="navlabel">{{ group }}</div>
+      {% for label,path,glyph in links %}
+        <a href="{{ path }}"
+           {% if request.path.startswith(path) or (path=='/summaries' and request.path.endswith('/summary')) %}aria-current="page"{% endif %}>{{ icon(glyph) }}{{ label }}</a>
+      {% endfor %}
+    {% endfor %}
+  </nav>
+  <form method="post" action="/logout">
+    {{ token() }}<button>{{ icon("exit") }}Sign out</button>
+  </form>
 </aside>
+<button aria-label="Close navigation" id="scrim" hidden></button>
