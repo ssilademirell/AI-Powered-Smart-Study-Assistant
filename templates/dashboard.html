@@ -41,14 +41,20 @@
       <h2>Review queue</h2>
       <a href="/mistakes">Notebook →</a>
     </div>
-    {% if latest %}
+    {% if next_miss %}
       <div class="row">
         <i class="tile amber">{{ icon("bookmark") }}</i>
         <div class="grow">
           <h3>{{ pending|length }} missed question{{ 's' if pending|length!=1 }} to revisit</h3>
-          <small>Latest set · {{ pending|selectattr('latest','equalto',latest)|list|length }} to review</small>
+          <small>{{ next_miss.topic }} · {{ 'Missed again' if next_miss.reopened else 'Latest mistake' }}</small>
         </div>
-      {% if review_id %}<a href="/quizzes/{{ review_id }}">Continue Review</a>{% else %}<form method="post" action="/quizzes/{{ latest }}/review">{{ token() }}<button class="text">Review My Mistakes</button></form>{% endif %}</div>
+      {% if not latest %}
+        <form method="post" action="/courses/{{ next_miss.course_id }}/sessions">{{ token() }}
+          <input type="hidden" name="mode" value="retry">
+          <input type="hidden" name="qid" value="{{ next_miss.qid }}"><input type="hidden" name="pos" value="{{ next_miss.idx }}">
+          <button class="text">Review My Mistakes</button>
+        </form>
+      {% elif review_id %}<a href="/quizzes/{{ review_id }}">Continue Review</a>{% else %}<form method="post" action="/quizzes/{{ latest }}/review">{{ token() }}<button class="text">Review My Mistakes</button></form>{% endif %}</div>
     {% endif %}
     {% for c in courses if c.cards %}
       <div class="row">
@@ -64,7 +70,16 @@
         </form>
       </div>
     {% endfor %}
-    {% if not due_cards and not pending %}<p>No reviews due. Complete a quiz to identify topics to revisit.</p><a href="/quizzes">Open quizzes →</a>{% endif %}
+    {% for c in courses if c.rechecks %}
+      <div class="row">
+        <i class="tile">{{ icon("clock") }}</i>
+        <div class="grow"><h3>{{ c.rechecks|length }} follow-up due</h3><small>{{ c.name }}</small></div>
+        <form method="post" action="/courses/{{ c.id }}/sessions">
+          {{ token() }}<input type="hidden" name="mode" value="retry"><input type="hidden" name="due" value="1"><button class="text">Check recall →</button>
+        </form>
+      </div>
+    {% endfor %}
+    {% if not due_cards and not pending and not followups %}<p>No reviews due. Complete a quiz to identify topics to revisit.</p><a href="/quizzes">Open quizzes →</a>{% endif %}
   </section>
   <section class="panel">
     <div class="between">

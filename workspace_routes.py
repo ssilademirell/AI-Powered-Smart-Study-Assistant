@@ -22,7 +22,7 @@ from learning import insights, overview, prioritize, rows
 from quiz_logic import build_quiz_results
 from security import check_csrf
 from study_runs import finish, load_run, start_run, submit_step
-from study_sources import revision_pdf, source_pages, verify
+from study_sources import highlighted_copy, revision_pdf, source_pages, verify
 
 workspace = Blueprint("workspace", __name__)
 
@@ -72,12 +72,18 @@ def begin(cid):
     mode = request.form.get("mode", "focus")
     minutes = request.form.get("minutes", 15, type=int)
     count = request.form.get("count", 10, type=int)
-    if mode not in ("focus", "exam", "cards") or count not in (5, 10, 15, 20, 30):
+    if mode not in ("focus", "exam", "cards", "retry") or count not in (5, 10, 15, 20, 30):
         abort(400)
     if minutes not in ((0, 5, 10, 15, 30, 60) if mode == "exam" else (5, 15, 30, 60)):
         abort(400)
     with closing(get_db_connection()) as conn, conn:
         course = own_course(conn, cid)
+        if mode == "retry" and request.form.get("due"):
+            course["pending"] = []
+        if mode == "retry" and "qid" in request.form:
+            key = (request.form.get("qid", type=int), request.form.get("pos", type=int))
+            for group in ("pending", "rechecks"):
+                course[group] = [q for q in course[group] if (q["qid"], q["idx"]) == key]
         rid = start_run(
             conn, course, mode, minutes, count, request.form.get("material_id", type=int)
         )
@@ -201,7 +207,7 @@ def practice(qid, pos, action):
         if not quiz["completed"] or pos >= len(items) or items[pos]["correct"] < 0:
             abort(404)
         item = items[pos]
-        mid = quiz["material_id"]
+        mid = item["source_id"] or quiz["material_id"]
         if action == "card":
             answer = item["options"][item["correct"]] + "\n" + item["explanation"]
             inserted = conn.execute(
@@ -244,6 +250,8 @@ def practice(qid, pos, action):
             if not variant["quote"]:
                 raise ValueError("Unverified quote")
             variant["topic"] = item["topic"] or variant.get("topic")
+            variant["source_id"] = mid
+            variant["source_name"] = material["filename"]
         except Exception as error:
             current_app.logger.warning("Variant unavailable: %s", type(error).__name__)
             flash(
@@ -251,8 +259,45 @@ def practice(qid, pos, action):
             )
             return redirect(url_for("quiz_result", quiz_id=qid))
         new_id = conn.execute(
-            """INSERT INTO quizzes(material_id,language,difficulty,question_count,questions)
-             VALUES(?,?,?,1,?)""",
-            (mid, quiz["language"], quiz["difficulty"], json.dumps([variant])),
+            """INSERT INTO quizzes(material_id,language,difficulty,question_count,questions,kind,origin,origin_position)
+             VALUES(?,?,?,1,?,'variant',?,?)""",
+            (mid, quiz["language"], quiz["difficulty"], json.dumps([variant]), qid, pos),
         ).lastrowid
         return redirect(url_for("take_quiz", quiz_id=new_id))
+
+
+@workspace.get("/sources/chat/<int:message_id>")
+@workspace.get("/sources/quiz/<int:qid>/<int:pos>")
+def open_passage(message_id=None, qid=None, pos=None):
+    with closing(get_db_connection()) as conn:
+        if message_id is not None:
+            item = conn.execute(
+                """SELECT h.* FROM chat_history h JOIN materials m ON m.id=h.material_id
+                JOIN courses c ON c.id=m.course_id WHERE h.id=? AND c.user_id=?""",
+                (message_id, session["user_id"]),
+            ).fetchone()
+            if not item:
+                abort(404)
+            mid = item["citation_id"] or item["material_id"]
+        else:
+            quiz = own_quiz(conn, qid)
+            items = build_quiz_results(quiz)
+            if not quiz["completed"] or pos >= len(items):
+                abort(404)
+            item = items[pos]
+            mid = item["source_id"] or quiz["material_id"]
+        material = conn.execute(
+            """SELECT m.pdf_data FROM materials m JOIN courses c ON c.id=m.course_id
+            WHERE m.id=? AND c.user_id=?""",
+            (mid, session["user_id"]),
+        ).fetchone()
+        if not material or not item["quote"]:
+            abort(404)
+        copy = highlighted_copy(material, item["page"], item["quote"])
+    if copy is None:
+        return redirect(
+            url_for("view_material", material_id=mid, _anchor=f"page={item['page'] or 1}")
+        )
+    response = send_file(copy, mimetype="application/pdf", download_name="source.pdf")
+    response.headers["Cache-Control"] = "no-store, private"
+    return response

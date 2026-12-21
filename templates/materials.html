@@ -8,7 +8,18 @@
   {% if course.materials %}<section class="panel"><div class="eyebrow">{{ course.code }} · Recommended</div>
   <h2>{{ course.focus }}</h2>
   <p>{{ course.reason }}</p>
-  {{ session_picker(course) }}</section>{% endif %}
+  {{ session_picker(course) }}
+  <form class="entry between" method="post" action="/quizzes">
+    {{ token() }}
+    <input type="hidden" name="kind" value="diagnostic">
+    {% for m in course.materials[:5] %}
+      <input type="hidden" name="{{ 'material_id' if loop.first else 'extra_id' }}" value="{{ m.id }}">
+    {% endfor %}
+    <div class="grow"><h3>Optional level check</h3>
+      <small>5 questions · {{ course.materials[:5]|length }} recent material{{ 's' if course.materials|length>1 }}. Get a suggested difficulty, or start studying above.</small>
+    </div>
+    <div class="line end">{{ language() }}<button class="soft">Check my level</button></div>
+  </form></section>{% endif %}
 <details class="panel" id="add" {{ 'open' if not course.materials }}>
   <summary>Add a material</summary>
   <div class="columns equal">
@@ -18,11 +29,11 @@
           enctype="multipart/form-data"
           class="stack">
       {{ token() }}<label>PDF document<input name="pdf_file"
-                                             type="file"
+                                             type="file" multiple
                                              accept=".pdf,application/pdf"
                                              required>
       </label>
-      <small>Up to 10 MB. Use a document with selectable text.</small><button>Upload PDF</button>
+      <small>Up to 5 PDFs with selectable text, 10 MB each. Topics and starter cards are extracted locally when possible.</small><button>Upload PDF</button>
     </form>
     <form id="textNoteForm"
           class="stack"

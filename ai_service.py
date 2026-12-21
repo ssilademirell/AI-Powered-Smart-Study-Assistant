@@ -155,7 +155,9 @@ def clean_ai_text(text):
     return text.strip()
 
 
-def generate_quiz_batch(content, count, difficulty, language, variant=None):
+def generate_quiz_batch(
+    content, count, difficulty, language, variant=None, focus_topics=None, diagnostic=False
+):
     # Limit quiz input size
     if len(content) > 24000:
         content = (
@@ -174,6 +176,8 @@ based on the course material below.
 
 Difficulty: {difficulty}
 Language: {language}
+{"Cover different core concepts, starting with recall and ending with a short application question." if diagnostic else ""}
+{("Use these topic names when supported by the material. " + ("Spread questions across them. " if diagnostic else "Prioritize the first topics for most questions. ") + json.dumps(focus_topics, ensure_ascii=False)) if focus_topics else ""}
 {("Test the exact same fact in a new applied scenario. The correct option MUST be the exact text in target_answer. Do not repeat the old question. Data: " + json.dumps(variant, ensure_ascii=False)) if variant else ""}
 - Provide a short, consistent topic name and one exact source quote in the original language.
 
@@ -275,7 +279,7 @@ COURSE MATERIAL:
     return questions
 
 
-def generate_quiz(content, count, difficulty, language):
+def generate_quiz(content, count, difficulty, language, focus_topics=None, diagnostic=False):
 
     all_questions = []
     seen_questions = set()
@@ -302,7 +306,14 @@ def generate_quiz(content, count, difficulty, language):
 
             batch_content += "\n\nAvoid repeating these questions:\n" + previous_questions
 
-        batch = generate_quiz_batch(batch_content, current_count, difficulty, language)
+        batch = generate_quiz_batch(
+            batch_content,
+            current_count,
+            difficulty,
+            language,
+            focus_topics=focus_topics,
+            diagnostic=diagnostic,
+        )
 
         for question in batch:
             question_key = question["question"].strip().lower()

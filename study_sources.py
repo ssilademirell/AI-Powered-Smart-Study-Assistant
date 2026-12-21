@@ -63,3 +63,23 @@ def revision_pdf(row):
     writer.close()
     out.seek(0)
     return out
+
+
+def highlighted_copy(material, page, quote):
+    """Annotate an in-memory copy, retaining the original numbering and bytes on disk."""
+    if not page or not quote or not material["pdf_data"]:
+        return None
+    try:
+        with pymupdf.open(stream=material["pdf_data"], filetype="pdf") as doc:
+            if not 1 <= page <= len(doc):
+                return None
+            sheet = doc[page - 1]
+            if not verify(quote, [(page, normalize(sheet.get_text()))])[0]:
+                return None
+            hits = sheet.search_for(quote, quads=True)
+            if not hits:
+                return None
+            sheet.add_highlight_annot(hits)
+            return BytesIO(doc.tobytes())
+    except (ValueError, RuntimeError, pymupdf.FileDataError):
+        return None

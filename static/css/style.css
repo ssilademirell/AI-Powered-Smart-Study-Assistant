@@ -1051,3 +1051,16 @@ blockquote a {
     transition: none !important
   }
 }
+
+.sources {
+  flex: 1 0 100%;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.sources summary {color: var(--accent); font-weight: 600}
+.sources label {margin: .65rem 0; cursor: pointer}
+.sources input {flex: none}
+
+.keyhint {display:block; margin:.6rem 0}
+@media (pointer:coarse) { .keyhint {display:none} }

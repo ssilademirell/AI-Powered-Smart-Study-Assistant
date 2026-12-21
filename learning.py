@@ -1,78 +1,12 @@
 """Student-owned learning data. Retakes never change first-attempt accuracy."""
 
-from collections import Counter, defaultdict
 from datetime import date
 
-from quiz_logic import build_quiz_results
+from attempts import question_bank, topic_progress
 
 
 def rows(conn, sql, *args):
     return [dict(row) for row in conn.execute(sql, args)]
-
-
-def topic_for(question, titles, fallback):
-    if question["topic"]:
-        return question["topic"]
-    text = (question["question"] + " " + question["explanation"]).casefold()
-    return next((title for title in titles if title.casefold() in text), fallback)
-
-
-def question_bank(conn, course_id, titles):
-    quizzes = rows(
-        conn,
-        """
-        SELECT q.*, r.source_quiz_id AS parent, m.filename
-        FROM quizzes q JOIN materials m ON m.id=q.material_id
-        LEFT JOIN quiz_reviews r ON r.review_quiz_id=q.id
-        WHERE m.course_id=? AND q.completed=1 ORDER BY q.id
-    """,
-        course_id,
-    )
-    bank, origins, trend = {}, {}, []
-    for quiz in quizzes:
-        missed = []
-        if not quiz["parent"]:
-            trend.append(quiz)
-        for item in build_quiz_results(quiz):
-            if item["correct"] < 0 or len(set(item["options"])) < 2 or not item["question"]:
-                continue
-            if quiz["parent"]:
-                # Focused Review keeps the order of missed questions, shuffling only options.
-                source = origins.get(quiz["parent"], [])
-                if item["idx"] >= len(source):
-                    continue
-                key = source[item["idx"]]
-                original = bank[key]
-                original["attempts"] += 1
-                original["recovered"] |= item["is_correct"]
-            else:
-                key = (quiz["id"], item["idx"])
-                item.update(
-                    qid=quiz["id"],
-                    mid=quiz["material_id"],
-                    filename=quiz["filename"],
-                    topic=topic_for(item, titles, quiz["filename"]),
-                    attempts=1,
-                    recovered=False,
-                    latest=quiz["id"],
-                )
-                bank[key] = item
-            if not item["is_correct"]:
-                bank[key]["latest"] = quiz["id"]
-                missed.append(key)
-        origins[quiz["id"]] = missed
-    for attempt in conn.execute(
-        """
-        SELECT s.quiz_id, s.position, s.correct FROM run_steps s JOIN study_runs r ON r.id=s.run_id
-        WHERE r.course_id=? AND s.correct IS NOT NULL AND (r.mode!='exam' OR r.finished IS NOT NULL)
-    """,
-        (course_id,),
-    ):
-        question = bank.get((attempt["quiz_id"], attempt["position"]))
-        if question:
-            question["attempts"] += 1
-            question["recovered"] |= bool(attempt["correct"])
-    return list(bank.values()), trend
 
 
 def insights(conn, course):
@@ -84,33 +18,14 @@ def insights(conn, course):
         cid,
     )
     bank, trend = question_bank(conn, cid, [t["title"] for t in topics])
-    stats = defaultdict(Counter)
-    mistakes = []
-    for q in bank:
-        topic = stats[q["topic"]]
-        topic["total"] += 1
-        topic["correct"] += q["is_correct"]
-        if not q["is_correct"]:
-            mistakes.append(q)
-            topic["open"] += not q["recovered"]
-    for name, topic in stats.items():
-        topic.setdefault("open", 0)
-        topic["accuracy"] = round(100 * topic["correct"] / topic["total"])
-        topic["name"] = name
-        topic["status"] = (
-            "More data needed"
-            if topic["total"] < 3
-            else "Needs review"
-            if topic["accuracy"] < 65
-            else "Developing"
-            if topic["accuracy"] < 85
-            else "Strong"
-        )
-    ranked = sorted(map(dict, stats.values()), key=lambda t: (-t["open"], t["accuracy"]))
+    stats = topic_progress(bank)
+    mistakes = [q for q in bank if q["missed"]]
+    ranked = sorted(stats.values(), key=lambda t: (-t["open"], t["now"]))
     pending = sorted(
-        (q for q in mistakes if not q["recovered"]),
-        key=lambda q: (stats[q["topic"]]["accuracy"], -q["attempts"], -q["qid"]),
+        (q for q in mistakes if not q["current"]),
+        key=lambda q: (stats[q["topic"]]["now"], -q["attempts"], -q["qid"]),
     )
+    rechecks = sorted((q for q in bank if q["due"]), key=lambda q: q["next_review"])
     cards = rows(
         conn,
         """SELECT f.id, f.material_id, f.due_at FROM flashcards f
@@ -131,12 +46,13 @@ def insights(conn, course):
     tasks = rows(
         conn,
         """SELECT t.* FROM study_plan_tasks t JOIN study_plans p ON t.plan_id=p.id
-        WHERE p.course_id=? AND t.completed=0 ORDER BY study_date,t.id""",
+        WHERE p.course_id=? AND p.exam_date>=? AND t.completed=0 ORDER BY study_date,t.id""",
         cid,
+        today.isoformat(),
     )
     materials = rows(
         conn,
-        """SELECT id, filename, page_count, last_opened, uploaded_at FROM materials
+        """SELECT id, filename, page_count, last_opened, uploaded_at,length(content) AS size FROM materials
         WHERE course_id=? ORDER BY coalesce(last_opened,uploaded_at) DESC,id DESC""",
         cid,
     )
@@ -150,6 +66,16 @@ def insights(conn, course):
         ),
         mistakes=mistakes[::-1],
         pending=pending,
+        rechecks=rechecks,
+        current=sum(q["current"] for q in bank),
+        untested=[
+            t["title"]
+            for t in topics
+            if not any(
+                t["title"].casefold() in name.casefold() or name.casefold() in t["title"].casefold()
+                for name in stats
+            )
+        ],
         stats=ranked,
         cards=cards,
         tasks=tasks,
@@ -173,6 +99,9 @@ def recommend(course):
         reasons.append(
             f"{len(pending)} missed question{'s' if len(pending) != 1 else ''} to revisit"
         )
+    if course["rechecks"]:
+        priority += 24
+        reasons.append(f"{len(course['rechecks'])} follow-up checks due")
     if exam:
         priority += max(0, 42 - 6 * exam["days"])
         reasons.append(
@@ -187,9 +116,11 @@ def recommend(course):
         priority += 22 + min(10, 5 * course["overdue"])
         reasons.append(f"{len(due)} plan task{'s' if len(due) != 1 else ''} due")
     if course["bank"]:
-        priority += (100 - course["accuracy"]) // 5
+        priority += round(20 * (1 - course["current"] / len(course["bank"])))
     if pending:
         title = "Review " + pending[0]["topic"]
+    elif course["rechecks"]:
+        title = "Revisit " + course["rechecks"][0]["topic"]
     elif cards:
         title = "Refresh your flashcards"
     elif due:
@@ -241,7 +172,12 @@ def overview(conn, user_id):
         )
     }
     pending = [q for c in courses for q in c["pending"]]
-    latest = max((q["latest"] for q in pending), default=None)
+    next_miss = max(
+        pending,
+        key=lambda q: (q["last_event"]["time"], q["last_event"]["order"], q["qid"]),
+        default=None,
+    )
+    latest = next_miss["latest"] if next_miss else None
     return dict(
         courses=courses,
         focus=focus,
@@ -250,8 +186,10 @@ def overview(conn, user_id):
         active=active,
         next_task=min(tasks, key=lambda t: (t["study_date"], t["id"]), default=None),
         pending=pending,
+        next_miss=next_miss,
         latest=latest,
         review_id=reviews.get(latest),
+        followups=sum(len(c["rechecks"]) for c in courses),
         due_cards=sum(len(c["cards"]) for c in courses),
         overdue=sum(c["overdue"] for c in courses),
         today=date.today(),

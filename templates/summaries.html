@@ -10,7 +10,7 @@
     <section class="panel">
       <h2>Saved summaries</h2>
     {% for s in summaries %}<a class="row"
-                               href="/materials/{{ s.material_id }}/summary#summary-{{ s.id }}"><i class="tile">{{ icon("text") }}</i><div class="grow"><h3>{{ s.filename }}</h3><small>{{ s.course_name }} · {{ s.format }} · {{ s.language }} · {{ s.created_at[:10] }}</small></div>→</a>
+                               href="/materials/{{ s.material_id }}/summary#summary-{{ s.id }}"><i class="tile">{{ icon("text") }}</i><div class="grow"><h3>{{ labels.get(s.set_id,s.filename) }}</h3><small>{{ s.course_name }} · {{ s.format }} · {{ s.language }} · {{ s.created_at[:10] }}</small></div>→</a>
 {% else %}<p>Choose a material to create a summary or exam revision sheet.</p>{% endfor %}</section>
 {% else %}{{ empty() }}{% endif %}
 {% endblock %}

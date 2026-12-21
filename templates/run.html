@@ -6,6 +6,11 @@
       <div class="eyebrow">{{ run.name }}</div>
       <h2>Session results</h2>
       <p>{{ run.answered }} of {{ run.total }} activities completed{% if run.questions %} · {{ run.score }}/{{ run.questions }} correct{% endif %}</p>
+      {% if run.steps|selectattr("correct","equalto",0)|list %}
+        <a href="/mistakes?course_id={{ run.course_id }}">Review missed questions →</a>
+      {% elif run.questions and run.answered==run.total %}
+        <p>Try a new scenario below to check whether you can apply the same idea.</p>
+      {% elif not run.questions %}<a href="/courses/{{ run.course_id }}/materials">Return to your materials →</a>{% endif %}
       {% for q in run.steps if q.kind=='question' %}
         <div class="entry">
           <span class="tag {{ 'warn' if not q.correct }}">{{ 'Correct' if q.correct else 'Missed' if q.answered else 'Unanswered' }}</span>
@@ -13,7 +18,7 @@
           {% if not q.correct and q.answered %}<p>Your answer · {{ q.options[q.response|int] }}</p>{% endif %}
           <strong>Correct answer · {{ q.options[q.solution] }}</strong>
           <p>{{ q.explanation }}</p>
-          {{ evidence(q.material_id,q) }}
+          {{ evidence(q.material_id,q,q.quiz_id,q.position) }}
           {{ practice(q.quiz_id,q.position) }}</div>{% endfor %}
       <div class="line"><a class="btn" href="/dashboard">Back to dashboard</a><a href="/progress?course_id={{ run.course_id }}">Check progress →</a></div>
     </section>
@@ -30,12 +35,13 @@
         <small>{{ run.answered+1 }} / {{ run.total }}</small>
       </div>
       {{ meter(run.answered*100/run.total,'Session progress') }}
-      <form method="post">
+      <form method="post" data-step="{{ step.kind }}">
         {{ token() }}<input type="hidden" name="step_id" value="{{ step.id }}">
         {% if step.kind=="question" %}
           <fieldset>
             <legend>{{ step.question }}</legend>
           {% for choice in step.options %}<label class="choice"><input type="radio" required name="value" value="{{ loop.index0 }}">{{ choice }}</label>{% endfor %}</fieldset>
+          <small class="keyhint">Alt + 1–4 selects an answer</small>
           <button>{{ 'See results' if run.answered+1==run.total else 'Save & continue' }} {{ icon("arrow") }}</button>
         {% elif step.kind=="card" %}
           <h2>{{ step.question }}</h2>
@@ -43,6 +49,13 @@
             <summary>Reveal answer</summary>
             <div class="reading">{{ step.answer }}</div>
             <p>How well did you remember?</p><div class="line">{% for r in ['Again','Hard','Good','Easy'] %}<button name="value" value="{{ r }}">{{ r }}</button>{% endfor %}</div></details>
+        {% elif step.kind=="recall" %}
+          <div class="eyebrow">Recall · {{ step.minutes }} min</div>
+          <h2>{{ step.filename }}</h2>
+          <p>Without looking, explain two key ideas and give an example. Then check what you missed.</p>
+          <details><summary>Check against the text</summary><div class="reading">{{ step.reading }}</div>
+          <a target="_blank" rel="noopener" href="/materials/view/{{ step.material_id }}">Read full material ↗</a></details>
+          <button name="value" value="done">Continue</button>
         {% elif step.kind=="read" %}
           <div class="eyebrow">Read · {{ step.minutes }} min</div>
           <h2>{{ step.filename }}</h2>

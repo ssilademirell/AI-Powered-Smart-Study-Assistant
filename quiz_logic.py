@@ -79,6 +79,8 @@ def build_quiz_results(quiz):
                 "question": str(question.get("question") or ""),
                 "options": options,
                 "idx": index,
+                "source_id": question.get("source_id"),
+                "source_name": question.get("source_name"),
                 "topic": str(question.get("topic") or "").strip()[:90],
                 "quote": question.get("quote") or "",
                 "page": question.get("page"),

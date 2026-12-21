@@ -1,0 +1,13 @@
+{% if other_sources and (not dynamic or other_sources|length>1) %}
+  <details class="sources" data-sources>
+    <summary>Include other materials</summary>
+    <small>Choose up to four more from this course. Your main material is always included.</small>
+    {% for other in other_sources %}
+      <label class="line">
+        <input type="checkbox" name="extra_id" value="{{ other.id }}" data-course="{{ other.course_id }}"
+               {{ 'checked' if checked_ids and other.id|string in checked_ids }}>
+        {{ other.filename }}
+      </label>
+    {% endfor %}
+  </details>
+{% endif %}

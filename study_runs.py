@@ -3,6 +3,7 @@
 import json
 import random
 import time
+from datetime import date
 
 from flask import abort
 
@@ -18,7 +19,7 @@ def build_steps(course, mode, minutes, count=10, material=None):
 
     def add(kind, cost, **kwargs):
         nonlocal budget
-        if mode == "focus" and cost > budget:
+        if mode in ("focus", "retry") and cost > budget:
             return
         steps.append(dict(kind=kind, minutes=cost, **kwargs))
         budget -= cost
@@ -60,28 +61,43 @@ def build_steps(course, mode, minutes, count=10, material=None):
             add("card", 1, card_id=c["id"], material_id=c["material_id"])
         return steps
 
-    if not course["pending"] and bank and not cards:
-        weakest = course["stats"][0]["name"]
-        question(next(q for q in bank if q["topic"] == weakest))
-    for q in course["pending"][: max(1, minutes // 5)]:
+    priority = course["pending"] + course["rechecks"]
+    if mode == "retry":
+        for q in priority[:count]:
+            question(q)
+        return steps
+    available = [q for q in bank if not q["recovered"] or q["due"]]
+    if not priority and available and not cards:
+        ranks = {t["name"]: i for i, t in enumerate(course["stats"])}
+        question(min(available, key=lambda q: ranks[q["topic"]]))
+    for q in priority[: max(1, minutes // 5)]:
         question(q)
-    for c in cards[: max(1, minutes // 4)]:
+    card_limit = max(1, minutes // 4)
+    for c in cards[:card_limit]:
         add("card", 1, card_id=c["id"], material_id=c["material_id"])
-    for task in prioritize(course["tasks"], course):
+    today = date.today().isoformat()
+    for task in prioritize([t for t in course["tasks"] if t["study_date"] <= today], course):
         if task["duration"] <= budget:
             add("task", task["duration"], task_id=task["id"])
             break
-    if course["materials"] and budget >= 3:
-        mid = course["pending"][0]["mid"] if course["pending"] else course["materials"][0]["id"]
-        add("read", min(5, budget), material_id=mid)
-    for q in course["pending"] + bank:
+    for q in priority + available:
         question(q)
-        if budget < 2:
+        if budget < 3:
             break
-    for c in cards[max(1, minutes // 4) :]:
-        add("card", 1, card_id=c["id"], material_id=c["material_id"])
+    for c in cards[card_limit:]:
         if budget <= 0:
             break
+        add("card", 1, card_id=c["id"], material_id=c["material_id"])
+    # A short text warrants a short task. Never pad a run with duplicate questions.
+    preferred = priority[0]["mid"] if priority else None
+    for m in sorted(course["materials"], key=lambda m: m["id"] != preferred):
+        if budget < 1:
+            break
+        duration = min(5, max(1, (m["size"] + 899) // 900), budget)
+        add("read", duration, material_id=m["id"])
+        if budget:
+            add("recall", min(2, budget), material_id=m["id"])
+
     return steps
 
 
@@ -89,6 +105,9 @@ def start_run(conn, course, mode, minutes, count, material):
     steps = build_steps(course, mode, minutes, count, material)
     if not steps:
         return None
+    if mode == "retry":
+        mode = "focus"
+        minutes = sum(step["minutes"] for step in steps)
     now = int(time.time())
     deadline = now + minutes * 60 if minutes and mode == "exam" else None
     rid = conn.execute(
@@ -129,6 +148,7 @@ def enrich(conn, step):
             solution=order.index(q["correct"]),
             explanation=q["explanation"],
             topic=q["topic"],
+            source_name=q["source_name"],
             quote=q["quote"],
             page=q["page"],
         )
@@ -138,11 +158,11 @@ def enrich(conn, step):
                 "SELECT question,answer FROM flashcards WHERE id=?", (step["card_id"],)
             ).fetchone()
         )
-    elif step["kind"] == "read":
+    elif step["kind"] in ("read", "recall"):
         step.update(
             conn.execute(
                 """SELECT filename, coalesce(
-            (SELECT content FROM summaries WHERE material_id=m.id ORDER BY id DESC LIMIT 1),
+            (SELECT content FROM summaries WHERE material_id=m.id AND set_id IS NULL ORDER BY id DESC LIMIT 1),
             m.content) AS reading FROM materials m WHERE id=?""",
                 (step["material_id"],),
             ).fetchone()

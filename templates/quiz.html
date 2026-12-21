@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% set quiet = true %}
-{% block title %}{{ 'Focused Review' if quiz.review_of else 'Quiz' }}{% endblock %}
+{% block title %}{{ 'Focused Review' if quiz.review_of else 'Level check' if quiz.kind=='diagnostic' else 'New scenario' if quiz.kind=='variant' else 'Quiz' }}{% endblock %}
 {% block content %}
   <div class="between"><a href="/quizzes">← All quizzes</a><span class="tag">{{ self.title() }}</span><small id="saving" role="status"></small></div>
   <section class="panel sheet">
     <div class="eyebrow">{{ quiz.course_name }} · {{ quiz.difficulty }}</div>
     <h2>{{ quiz.filename }}</h2>
+    {% if quiz.kind=='diagnostic' %}<p>Optional · Finish to get a suggestion, or <a href="/courses/{{ quiz.course_id }}/materials">return to your course</a> at any time.</p>{% endif %}
     <form method="post" data-draft="/quizzes/{{ quiz.id }}/draft">
       {{ token() }}
       {% for q in questions %}
