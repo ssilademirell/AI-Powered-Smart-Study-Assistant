@@ -1,5 +1,16 @@
 # Smart Study Assistant demo
 
+## Presentation walkthrough
+
+Prepare a course with a note, one completed quiz, several cards and a future exam. Use the sample text below if needed. Keep the saved summary and an existing quiz available in case the network is unavailable.
+
+1. In **My courses**, open the material. Ask what ROLLBACK does. Compare the quoted passage with the source. Ask an unrelated question to demonstrate the unsupported-answer response.
+2. Complete a practice quiz with a missed answer. Show the first score and the new entry in **Mistake notebook**.
+3. Open the dashboard. Read the reasons for the recommendation and choose a five-minute session. Save and exit after the first step, then resume.
+4. Open **Progress**. A corrected answer changes recovery while the initial score remains visible. Show the next card date after rating a card.
+5. Open **Exam prep** and start a short mock exam. Answers appear when the session ends. Show how **Study planner** moves unfinished work when there is enough time.
+6. Show the Python rules in `learning.py`, the tests and the team's actual commits.
+
 ## Rehearsal on 17 December
 
 1. Start a clean checkout containing the PDF flow, the integrated written-note form and storage, and the Dashboard card. Follow the [local setup guide](yerel-kurulum.md) and set your own `GEMINI_API_KEY` in the local `.env` file.
