@@ -34,7 +34,7 @@ def generate_ai_response(prompt, raw=False):
             "response_mime_type": "application/json"
         }
 
-    models = [QUIZ_MODEL, MODEL] if raw else [MODEL]
+    models = [QUIZ_MODEL, MODEL] if raw else [MODEL, QUIZ_MODEL]
 
     for index, model in enumerate(models):
 
