@@ -217,6 +217,8 @@ def upgrade_workspace():
         additions = {
             "summaries": {"format": "TEXT NOT NULL DEFAULT 'Detailed'", "set_id": bundle},
             "chat_history": {
+                "scope": "TEXT",
+                "is_general": "INTEGER NOT NULL DEFAULT 0",
                 "quote": "TEXT",
                 "page": "INTEGER",
                 "set_id": bundle,
