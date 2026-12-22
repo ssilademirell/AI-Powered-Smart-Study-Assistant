@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/static/css/style.css">
     <script src="/static/js/script.js" defer></script>
   </head>
-  {% from 'tools.html' import token, icon, material_select, language, evidence, actions, practice, session_picker, empty, meter with context %}
+  {% from 'tools.html' import token, icon, material_select, language, evidence, actions, practice, session_picker, empty, meter, source_row, tool_bar with context %}
   <body class="{{ 'quiet' if quiet else '' }}">
     <a href="#content" class="skip">Skip to content</a>
     {% if not quiet %}
@@ -26,6 +26,9 @@
             <h1>{{ self.title() }}</h1>
           </div>
           <div class="line">
+            <button type="button" class="find-button" data-open="finder" aria-label="Find materials" title="Find materials (Ctrl + K)">
+              {{ icon('search') }}<span>Find materials</span><kbd>Ctrl K</kbd>
+            </button>
             {% block toolbar %}{% endblock %}
             <button class="ghost theme"
                     title="Switch color theme"
@@ -39,5 +42,16 @@
       {% endfor %}
       {% block content %}{% endblock %}
     </main>
+    {% if not quiet %}
+      <dialog id="finder" aria-labelledby="finderTitle">
+        <div class="between"><h2 id="finderTitle">Find materials</h2><button class="ghost" data-close aria-label="Close">{{ icon('close') }}</button></div>
+        <input autofocus type="search" placeholder="Course, code or material title" maxlength="120" aria-label="Search courses and materials">
+        <div id="matches" aria-live="polite"></div>
+      </dialog>
+      <dialog id="passage" aria-labelledby="passageTitle">
+        <div class="between"><h2 class="grow" id="passageTitle">Source</h2><button class="ghost" data-close aria-label="Close">{{ icon('close') }}</button></div>
+        <p role="status"></p><a class="btn" target="_blank" rel="noopener">Open full source ↗</a>
+      </dialog>
+    {% endif %}
   </body>
 </html>

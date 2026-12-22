@@ -21,12 +21,13 @@
       {% endif %}
     </section>
     {% if selected_course %}<section class="panel"><div class="between"><h2>{{ selected_course.name }}</h2><a href="/study-planner?course_id={{ selected_course.id }}">Study planner →</a></div>
-    <p>{{ completed_topics }} of {{ total_topics }} marked studied · Quiz accuracy is tracked separately.</p>
+    <p>{{ completed_topics }} of {{ total_topics }} marked studied · Changes also update matching tasks for upcoming exams.</p>
     {{ meter(progress,'Topics studied') }}
     {% for t in topics %}<div class="row"><span class="grow">{{ t.title }}</span>
     {% for action in ['toggle','delete'] %}<form method="post"
                                                  {{ 'data-remove' if action=='delete' }}>{{ token() }}
       <input type="hidden" name="course_id" value="{{ selected_course.id }}"><input type="hidden" name="topic_id" value="{{ t.id }}"><input type="hidden" name="action" value="{{ action }}">
+      <input type="hidden" name="completed" value="{{ 0 if t.completed else 1 }}">
       <button class="{{ 'danger text' if action=='delete' else 'soft' }}">{{ 'Delete' if action=='delete' else 'Studied ✓' if t.completed else 'Mark studied' }}</button></form>{% endfor %}</div>
 {% else %}<p>Extract headings or add a topic to start planning.</p>{% endfor %}</section>{% endif %}
 {% else %}{{ empty() }}{% endif %}

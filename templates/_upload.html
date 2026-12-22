@@ -1,0 +1,32 @@
+<div class="line upload-choice" hidden>
+    <button type="button" class="soft" data-kind="pdf" aria-pressed="true">PDF files</button>
+    <button type="button" class="soft" data-kind="note" aria-pressed="false">Write a note</button>
+</div>
+<div class="upload">
+    <form id="pdfUploadForm"
+          action="{{ url_for('materials',course_id=course.id) }}"
+          method="post"
+          enctype="multipart/form-data"
+          class="stack" data-upload>
+      {{ token() }}<label>PDF document<input name="pdf_file"
+                                             type="file" multiple
+                                             accept=".pdf,application/pdf"
+                                             required>
+      </label>
+      <small>Up to 5 PDFs with selectable text, 10 MB each. Topics and starter cards are extracted locally when possible.</small><button>Upload PDF</button>
+    </form>
+    <form id="textNoteForm"
+          class="stack" data-upload
+          action="{{ url_for('materials',course_id=course.id) }}"
+          method="post">
+      {{ token() }}<input type="hidden" name="material_type" value="text">
+      <label>
+        Note title<input name="note_title" maxlength="100" required>
+      </label>
+      <label>
+        Written note<textarea name="note_content"
+                              maxlength="100000"
+                              required
+                              rows="5"></textarea></label><button>Save note</button>
+    </form>
+  </div>

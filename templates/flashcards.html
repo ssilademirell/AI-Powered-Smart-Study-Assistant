@@ -2,13 +2,15 @@
 {% block title %}Flashcards{% endblock %}
 {% block content %}
   {% if materials %}
+    {{ tool_bar(selected_material,'cards') }}
     <section class="panel">
-      <form method="get" class="line end">
+      <form method="get" class="line end" data-deck>
         {{ material_select(materials,selected_material.id) }}<button class="soft">Open deck</button>
       </form>
+      <details {{ 'open' if not cards }}><summary>Generate more cards</summary>
       <form method="post" class="line end">
         {{ token() }}<input type="hidden" name="material_id" value="{{ selected_material.id }}">
-        <label>Generate up to<select name="card_count">{% for n in [5,10,15,20,30] %}<option {{ 'selected' if n==card_count }}>{{ n }}</option>{% endfor %}</select></label><button>Generate cards</button></form>
+        <label>Generate up to<select name="card_count">{% for n in [5,10,15,20,30] %}<option {{ 'selected' if n==card_count }}>{{ n }}</option>{% endfor %}</select></label><button>Generate cards</button></form></details>
     </section>
     <section class="panel">
       <div class="between">

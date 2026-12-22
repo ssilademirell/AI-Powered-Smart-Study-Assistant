@@ -10,27 +10,30 @@ from flask import abort
 from flashcards_routes import rate_card
 from learning import prioritize, rows
 from quiz_logic import build_quiz_results
+from study_sources import excerpt_around, normalize
+from task_progress import set_task_done
 
 
-def build_steps(course, mode, minutes, count=10, material=None):
+def build_steps(course, mode, minutes, count=10, material=None, *, preview=False):
     steps = []
     budget = minutes
     seen = set()
 
     def add(kind, cost, **kwargs):
         nonlocal budget
-        if mode in ("focus", "retry") and cost > budget:
+        if mode == "focus" and cost > budget:
             return
         steps.append(dict(kind=kind, minutes=cost, **kwargs))
         budget -= cost
 
     def question(q):
-        key = q["question"].casefold()
+        key = (q["qid"], q["idx"]) if mode == "retry" else q["question"].casefold()
         if key in seen:
             return
         seen.add(key)
         order = list(range(len(q["options"])))
-        random.shuffle(order)
+        if not preview:
+            random.shuffle(order)
         add(
             "question",
             2,
@@ -41,7 +44,8 @@ def build_steps(course, mode, minutes, count=10, material=None):
         )
 
     bank = list(course["bank"])
-    random.shuffle(bank)
+    if not preview:
+        random.shuffle(bank)
     cards = [c for c in course["cards"] if not material or c["material_id"] == material]
     if mode == "exam":
         # Round robin across topics so one large chapter cannot crowd out the rest.
@@ -63,7 +67,7 @@ def build_steps(course, mode, minutes, count=10, material=None):
 
     priority = course["pending"] + course["rechecks"]
     if mode == "retry":
-        for q in priority[:count]:
+        for q in priority:
             question(q)
         return steps
     available = [q for q in bank if not q["recovered"] or q["due"]]
@@ -75,6 +79,10 @@ def build_steps(course, mode, minutes, count=10, material=None):
     card_limit = max(1, minutes // 4)
     for c in cards[:card_limit]:
         add("card", 1, card_id=c["id"], material_id=c["material_id"])
+    # Pair one difficult question with the passage it came from, before more drills.
+    target = next((q for q in priority if q["quote"]), None)
+    if target and budget:
+        add("read", 1, material_id=target["mid"], quiz_id=target["qid"], position=target["idx"])
     today = date.today().isoformat()
     for task in prioritize([t for t in course["tasks"] if t["study_date"] <= today], course):
         if task["duration"] <= budget:
@@ -93,12 +101,37 @@ def build_steps(course, mode, minutes, count=10, material=None):
     for m in sorted(course["materials"], key=lambda m: m["id"] != preferred):
         if budget < 1:
             break
+        if target and m["id"] == target["mid"]:
+            continue
         duration = min(5, max(1, (m["size"] + 899) // 900), budget)
         add("read", duration, material_id=m["id"])
         if budget:
             add("recall", min(2, budget), material_id=m["id"])
 
     return steps
+
+
+def session_preview(course):
+    labels = {
+        "question": "question",
+        "card": "card",
+        "task": "task",
+        "read": "reading",
+        "recall": "recall exercise",
+    }
+    preview = {}
+    for minutes in (5, 15, 30, 60):
+        steps = build_steps(course, "focus", minutes, preview=True)
+        counts = {}
+        for step in steps:
+            kind = step["kind"]
+            counts[kind] = counts.get(kind, 0) + 1
+        parts = [f"{n} {labels[kind]}{'s' if n > 1 else ''}" for kind, n in counts.items()]
+        estimate = sum(step["minutes"] for step in steps)
+        if estimate < minutes:
+            parts.append(f"~{estimate} min")
+        preview[minutes] = " · ".join(parts)
+    return preview
 
 
 def start_run(conn, course, mode, minutes, count, material):
@@ -116,6 +149,21 @@ def start_run(conn, course, mode, minutes, count, material):
         (course["id"], mode, minutes, now, deadline),
     ).lastrowid
     for step in steps:
+        if step["kind"] == "read" and not step.get("quiz_id"):
+            last = conn.execute(
+                """SELECT position,minutes FROM run_steps
+                WHERE material_id=? AND kind='read' AND answered IS NOT NULL AND quiz_id IS NULL
+                ORDER BY answered DESC,id DESC LIMIT 1""",
+                (step["material_id"],),
+            ).fetchone()
+            start = (last["position"] or 0) + 160 * last["minutes"] if last else 0
+            if start:
+                content = conn.execute(
+                    "SELECT content FROM materials WHERE id=?", (step["material_id"],)
+                ).fetchone()[0]
+                if start >= len(content.split()):
+                    start = 0
+            step["position"] = start
         conn.execute(
             """INSERT INTO run_steps(run_id,kind,material_id,quiz_id,position,
             arrangement,card_id,task_id,minutes) VALUES(?,?,?,?,?,?,?,?,?)""",
@@ -159,20 +207,39 @@ def enrich(conn, step):
             ).fetchone()
         )
     elif step["kind"] in ("read", "recall"):
-        step.update(
-            conn.execute(
-                """SELECT filename, coalesce(
-            (SELECT content FROM summaries WHERE material_id=m.id AND set_id IS NULL ORDER BY id DESC LIMIT 1),
-            m.content) AS reading FROM materials m WHERE id=?""",
-                (step["material_id"],),
-            ).fetchone()
+        material = conn.execute(
+            "SELECT filename,content FROM materials WHERE id=?", (step["material_id"],)
+        ).fetchone()
+        step["filename"] = material["filename"]
+        content = normalize(material["content"])
+        if step["quiz_id"]:
+            source = conn.execute("SELECT * FROM quizzes WHERE id=?", (step["quiz_id"],)).fetchone()
+            q = build_quiz_results(source)[step["position"]]
+            step["passage"] = excerpt_around(content, q["quote"])
+            step["topic"] = q["topic"]
+            step["page"] = q["page"]
+        # Recall uses the same excerpt the student just read.
+        reading = step
+        if step["kind"] == "recall":
+            reading = (
+                conn.execute(
+                    """SELECT position,minutes FROM run_steps WHERE run_id=?
+                AND material_id=? AND kind='read' AND id<? ORDER BY id DESC LIMIT 1""",
+                    (step["run_id"], step["material_id"], step["id"]),
+                ).fetchone()
+                or step
+            )
+        words = content.split()
+        start = reading["position"] or 0
+        if start >= len(words) or step["quiz_id"]:
+            start = 0
+        stop = start + 160 * reading["minutes"]
+        step["reading"] = (
+            ("… " if start else "")
+            + " ".join(words[start:stop])
+            + (" …" if stop < len(words) else "")
         )
-        # A long source should not turn a five-minute break into a full lecture.
-        words = step["reading"].split()
-        limit = 160 * step["minutes"]
-        if len(words) > limit:
-            step["reading"] = " ".join(words[:limit]) + "…"
-            step["excerpt"] = True
+        step["excerpt"] = bool(start or stop < len(words))
     else:
         step.update(
             conn.execute(
@@ -242,7 +309,7 @@ def submit_step(conn, uid, run, step_id, value):
         if value != "done":
             abort(400)
         if step["kind"] == "task":
-            conn.execute("UPDATE study_plan_tasks SET completed=1 WHERE id=?", (step["task_id"],))
+            set_task_done(conn, step["task_id"], 1)
     conn.execute(
         "UPDATE run_steps SET response=?, correct=?, answered=? WHERE id=?",
         (value, correct, int(time.time()), step_id),

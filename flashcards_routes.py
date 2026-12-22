@@ -212,7 +212,7 @@ def flashcards_home():
     try:
         materials = conn.execute(
             """
-            SELECT materials.id,
+            SELECT materials.id, materials.course_id, materials.page_count,
                    materials.filename,
                    courses.name AS course_name
             FROM materials

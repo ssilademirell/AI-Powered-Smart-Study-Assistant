@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from contextlib import closing
+
 from flask import (
     Flask,
     Response,
@@ -31,7 +33,7 @@ from database import get_db_connection, init_db
 from database import init_flashcards as init_flashcards
 from database import init_study_planner as init_study_planner
 from flashcards_routes import flashcards_bp
-from learning import insights, overview
+from learning import insights, overview, review_progress
 from planner_routes import planner_bp
 from quiz_logic import (
     _option_letters,
@@ -50,6 +52,8 @@ from source_sets import (
     set_labels,
     store_set,
 )
+from study_runs import session_preview
+from task_progress import set_topic_done
 from workspace_routes import workspace
 
 # ==========================================
@@ -257,7 +261,10 @@ def dashboard():
         uid = session["user_id"]
         limits = limits_for(conn, uid)
         workload = week_view(conn, uid, limits)[0] if limits else None
-        return render_template("dashboard.html", workload=workload, **overview(conn, uid))
+        data = overview(conn, uid)
+        if data["focus"]:
+            data["focus"]["preview"] = session_preview(data["focus"])
+        return render_template("dashboard.html", workload=workload, **data)
     finally:
         conn.close()
 
@@ -290,7 +297,7 @@ def courses():
         conn = get_db_connection()
 
         try:
-            conn.execute(
+            course_id = conn.execute(
                 """
                 INSERT INTO courses
                 (
@@ -302,7 +309,7 @@ def courses():
                 VALUES (?, ?, ?, ?)
             """,
                 (session["user_id"], name, code, description),
-            )
+            ).lastrowid
 
             conn.commit()
 
@@ -310,8 +317,7 @@ def courses():
             conn.close()
 
         flash("Course added successfully!", "success")
-
-        return redirect(url_for("courses"))
+        return redirect(url_for("materials", course_id=course_id, _anchor="add"))
 
     conn = get_db_connection()
 
@@ -464,6 +470,7 @@ def materials(course_id):
         (course_id, request.args.get("q", "").strip(), request.args.get("q", "").strip()),
     ).fetchall()
     course = insights(conn, dict(course))
+    course["preview"] = session_preview(course)
     level = conn.execute(
         """SELECT q.id,q.score,q.language,q.completed,q.set_id,m.filename
         FROM quizzes q JOIN materials m ON m.id=q.material_id
@@ -1185,7 +1192,14 @@ def quizzes_home():
         labels=labels,
         materials=user_materials,
         quizzes=quiz_history,
-        selected_material=request.args.get("material_id", type=int),
+        selected_material=next(
+            (
+                m["id"]
+                for m in user_materials
+                if m["id"] == request.args.get("material_id", type=int)
+            ),
+            user_materials[0]["id"] if user_materials else None,
+        ),
         name=session["user_name"],
     )
 
@@ -1349,8 +1363,13 @@ def quiz_result(quiz_id):
     quiz_view["score"] = score
     quiz_view["question_count"] = total_questions
 
+    recovery = None
+    if score and (quiz["review_of"] or quiz["kind"] == "variant"):
+        with closing(get_db_connection()) as conn:
+            recovery = review_progress(conn, quiz["course_id"], quiz_id=quiz_id)
     return render_template(
         "quiz_result.html",
+        recovery=recovery,
         recommended_level=difficulty_for([dict(current=q["is_correct"]) for q in results]),
         quiz=quiz_view,
         results=results,
@@ -1553,16 +1572,16 @@ def study_tracker():
             elif action == "toggle":
                 topic_id = request.form.get("topic_id", type=int)
 
-                conn.execute(
-                    """
-                    UPDATE study_topics
-                    SET completed = 1 - completed
-                    WHERE id = ?
-                    AND course_id = ?
-                """,
+                topic = conn.execute(
+                    "SELECT completed FROM study_topics WHERE id=? AND course_id=?",
                     (topic_id, course_id),
-                )
-
+                ).fetchone()
+                if not topic:
+                    abort(404)
+                desired = request.form.get("completed", 1 - topic["completed"], type=int)
+                if desired not in (0, 1):
+                    abort(400)
+                set_topic_done(conn, course_id, topic_id, desired)
                 conn.commit()
 
             # Delete topic

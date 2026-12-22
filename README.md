@@ -14,12 +14,14 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
 
 ## What students can do
 
+Use **Find materials** or press **Ctrl + K** (**Cmd + K** on macOS) outside a session to search by course name, code or file title. Open a result directly in **Ask AI**, **Summarize**, **Quiz** or **Flashcards**. Switching between these tools keeps the main material selected. **Study tools** groups the less frequent destinations in the sidebar.
+
 - **Study by course.** Upload up to five text-based PDFs together (10 MB, 200 pages and 500,000 extracted characters each) or save a written note (up to 100,000 characters). The app extracts headings and up to five starter cards per material locally when possible. Course topics stay editable in Topic tracker.
-- **Check an explanation.** Choose a main material and up to four more from the same course for chat, summaries or quizzes. History retains the source selection. When the server matches an excerpt, students can open the relevant note or highlighted PDF page. If precise highlighting fails, the link opens the original page. The original file stays unchanged. Students still need to evaluate the interpretation.
+- **Check an explanation.** Choose a main material and up to four more from the same course for chat, summaries or quizzes. History retains the source selection. When the server matches an excerpt, **Open source** shows the sentence in context without leaving the question. The original note or highlighted PDF page is a second click away. If precise highlighting fails, the link opens the original page. The original file stays unchanged. Students still need to evaluate the interpretation.
 - **Prepare a revision sheet.** Choose Detailed, Quick, Key concepts, Exam revision, Simple or Comparison in English or Turkish. Reopen a saved version, generate a fresh one or export it as a PDF.
-- **Choose a starting point.** Start studying immediately or select **Check my level** on a course. This generates five questions from up to five recent sources. Unfinished checks can be resumed or ignored. Only submitted answers affect progress.
+- **Choose a starting point.** Start studying immediately or expand **Optional level check** on a course and select **Check my level**. This generates five questions from up to five recent sources. Unfinished checks can be resumed or ignored. Only submitted answers affect progress.
 - **Practice deliberately.** Resume saved answers, review a missed set, turn a question into a flashcard or try a new scenario. New scenarios require a different prompt, the same answer target and a matching quotation.
-- **Plan a session.** Pick 5, 15, 30 or 60 minutes. Suggested activities include missed questions, due cards, scheduled work, reading and unaided recall. Use Alt + 1–4 to select an answer during a session, then confirm it. Estimates are upper budgets. A session with limited material can finish early.
+- **Plan a session.** Pick 5, 15, 30 or 60 minutes. The preview counts the activities that fit. These can include missed questions, due cards, scheduled work, reading and unaided recall. A wrong answer with a verified quote can lead directly to its passage. Longer readings continue from the last completed excerpt. Use Alt + 1–4 to select an answer during a session, then confirm it. Estimates are upper budgets. A session with limited material can finish early.
 - **Prepare for an exam.** See tracked topics with no matching quiz label, revisit weak topics and start a timed or untimed mock exam. The planner can share a weekly time budget across courses.
 
 ## Prerequisites
@@ -76,11 +78,11 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
 
 ## First study session
 
-1. Create an account, choose **My courses** and create a course.
-2. Under **Add a material**, upload [the example lecture](test-data/sample_lecture_note.pdf) or paste a written note. Select **Ask AI**, **Summarize**, **Quiz** or **Flashcards**.
-3. Start a **Focus session** directly or take a quiz. After a missed answer, open **Mistake notebook** and retry the question or select **Try a new scenario**. The dashboard updates after a successful retry.
-4. Check the extracted headings in **Topic tracker** and edit the list as needed. Create a plan in **Study planner**. **Reorganize plan** prioritizes unfinished tasks whose titles match weak topics.
-5. Return to **Dashboard** to start a short focus session. Progress saves after each step. A timed mock exam continues to count down after leaving the page.
+1. Create an account. Select **Create your first course**, enter its name and save it.
+2. Upload [the example lecture](test-data/sample_lecture_note.pdf) or select **Write a note**. Later, use **Add material** on the dashboard to skip the course list.
+3. Choose **Quiz** beside a material and generate a quiz. After submitting, check the missed questions first. Use **Open source** on a verified quote to read the surrounding passage.
+4. From **Dashboard**, choose **Review My Mistakes** to retry all unresolved questions in one course. **Mistake notebook** also lets you retry one question or **Try a new scenario**. A successful correction shows the original and latest course totals and the next check date.
+5. Choose 5 minutes under **Today’s focus**. Check the activity counts, start a session, then use **Save & exit** after a step. **Resume** picks up the saved work. Timed exams keep counting down while you are away.
 
 See the [guided demo](docs/demo-walkthrough.md) for a reproducible example.
 
@@ -88,6 +90,7 @@ See the [guided demo](docs/demo-walkthrough.md) for a reproducible example.
 
 - **Adaptive quiz.** Every chosen source gets a question. Sources with unresolved errors receive more of the remaining questions. The generator receives weak topics to prioritize. Difficulty starts at Medium and uses the latest answers for each material. With fewer than three questions, a completed level check that covered this material can supply an initial estimate. Students can also choose Easy, Medium or Hard at any time.
 - **Review timing.** A later error in practice, a new scenario or a completed mock exam brings the question back. Correct answers after a mistake schedule checks after 1, 3, 7, 14 and 30 days. Another miss restarts the sequence. An unfinished mock exam keeps answers private until it ends.
+- **One record of completed work.** Edit the headings in **Study tools** under **Topic tracker**. Create an exam plan in **Study planner**. Marking a linked task **Done** on the dashboard updates its topic. Checking a topic updates its linked tasks for upcoming exams. When upgrading, the app links existing tasks only if their normalized title matches a single topic in that course.
 - **Weekly availability.** Set minutes for each weekday and use zero for a day off. **Save & rebalance** moves unfinished tasks for upcoming exams into available slots. It respects per-plan limits, shared limits and completed tasks. Nearer exams and weak topics get priority. **Rebalance all plans** reruns the schedule when work is overdue. A new plan can use shorter sessions down to ten minutes. If the scheduler cannot place all tasks, existing dates and limits stay unchanged.
 - **Source limits.** Summaries and chat accept up to 100,000 combined characters including document labels. Quizzes accept up to 100,000 characters per source and can make multiple AI requests. Removing a material also removes saved outputs that used it in a set. Course-level topics remain available for manual editing.
 

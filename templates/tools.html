@@ -3,6 +3,9 @@
 {%- endmacro %}
 {% macro icon(name) %}
   {% set paths = {
+    "search": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+    "close": "M6 6l12 12M6 18L18 6",
+    "down": "M6 9l6 6 6-6",
     "grid": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     "book": "M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15",
     "calendar": "M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h2m4 0h3m-9 3h2",
@@ -33,7 +36,7 @@
 {% macro material_select(list,selected=none) %}
   <label class="grow">
     Material<select name="material_id" required>
-    {% for m in list %}<option data-course="{{ m.course_id }}" value="{{ m.id }}" {% if selected==m.id %}selected{% endif %}>{{ m.course_name }} · {{ m.filename }} · {{ 'PDF' if m.page_count else 'Note' }}</option>{% endfor %}
+    {% for m in list %}<option data-course="{{ m.course_id }}" data-name="{{ m.course_name }}" value="{{ m.id }}" {% if selected==m.id %}selected{% endif %}>{{ m.course_name }} · {{ m.filename }} · {{ 'PDF' if m.page_count else 'Note' }}</option>{% endfor %}
     </select>
   </label>
 {% endmacro %}
@@ -41,19 +44,42 @@
 {% macro evidence(mid,item,qid=none,pos=none) %}
   {% if item.quote %}
     {% set source = item.source_id or item.citation_id or mid %}
-    {% set path = '/materials/view/' ~ source %}
-    {% if item.page %}
-      {% if qid %}{% set path = '/sources/quiz/' ~ qid ~ '/' ~ pos %}
-      {% elif item.id %}{% set path = '/sources/chat/' ~ item.id %}{% endif %}
-    {% endif %}
-    <blockquote>{{ item.quote }}<br>
-      <a target="_blank" rel="noopener" href="{{ path }}{{ '#page=' ~ item.page if item.page else '' }}">Open source · {{ (item.source_name ~ ' · ') if item.source_name }}{{ 'Page ' ~ item.page if item.page else 'Written note' }} ↗</a>
+    {% set path = '/sources/quiz/' ~ qid ~ '/' ~ pos if qid else '/sources/chat/' ~ item.id %}
+    <blockquote>
+      {{ item.quote }}
+      <div class="line">
+        <a data-context="{{ path }}" target="_blank" rel="noopener"
+           href="{{ path ~ '#page=' ~ item.page if item.page else '/materials/view/' ~ source }}">Open source · {{ (item.source_name ~ ' · ') if item.source_name }}{{ 'Page ' ~ item.page if item.page else 'Written note' }} {{ icon('book') }}</a>
+      </div>
     </blockquote>
   {% endif %}
 {% endmacro %}
-{% macro actions(mid) %}
-  <div class="line links">
-    <a href="/materials/{{ mid }}/summary">Summarize</a><a href="/assistant/{{ mid }}">Ask AI</a><a href="/quizzes?material_id={{ mid }}">Quiz</a><a href="/flashcards?material_id={{ mid }}">Flashcards</a>
+{% macro actions(mid,current='') %}
+  <div class="tool-links" data-mid="{{ mid }}">
+    {% for key, label, glyph, path in [('assistant','Ask AI','chat','/assistant/'~mid),
+            ('summary','Summarize','text','/materials/'~mid~'/summary'),
+            ('quiz','Quiz','pen','/quizzes?material_id='~mid),
+            ('cards','Flashcards','cards','/flashcards?material_id='~mid)] %}
+      <a href="{{ path }}" data-tool="{{ key }}" {{ 'aria-current=page' if key==current }}>{{ icon(glyph) }}{{ label }}</a>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% macro source_row(m) %}
+  <div class="source-row">
+    <div class="line">
+      <i class="tile {{ 'blue' if m.page_count }}">{{ icon('text') }}</i>
+      <div class="grow">
+        <a class="filename" href="/materials/view/{{ m.id }}" target="_blank" rel="noopener">{{ m.filename }} ↗</a>
+        <small><a href="/courses/{{ m.course_id }}/materials">{{ m.course_name }}</a> · {{ 'PDF' if m.page_count else 'Note' }}</small>
+      </div>
+    </div>
+    {{ actions(m.id) }}
+  </div>
+{% endmacro %}
+{% macro tool_bar(m,current) %}
+  <div class="tool-bar">
+    <a href="/courses/{{ m.course_id }}/materials">← {{ m.course_name }}</a>
+    {{ actions(m.id,current) }}
   </div>
 {% endmacro %}
 {% macro practice(qid,idx) %}
@@ -71,10 +97,11 @@
       <div class="segment">
         {% for minutes in [5,15,30,60] %}<label><input type="radio"
                                                        name="minutes"
-                                                       value="{{ minutes }}"
+                                                       data-preview="{{ c.preview[minutes] }}" value="{{ minutes }}"
                                                        {{ 'checked' if minutes==suggested }}><span>{{ minutes }} min</span></label>{% endfor %}
       </div>
     </fieldset>
     <button>Start focus session {{ icon("arrow") }}</button>
+    <small class="preview" aria-live="polite">{{ c.preview[suggested] }}</small>
   </form>
 {% endmacro %}

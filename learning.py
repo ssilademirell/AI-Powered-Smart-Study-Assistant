@@ -89,8 +89,27 @@ def insights(conn, course):
     return course
 
 
+def review_progress(conn, course_id, *, quiz_id=None, step_ids=()):
+    """Only show a follow-up date while this attempt still determines it."""
+    bank, _ = question_bank(conn, course_id, [])
+    step_ids = set(step_ids)
+    next_checks = []
+    for q in bank:
+        last = q["last_event"]
+        matches = last["id"] in step_ids if last["type"] == "session" else last["id"] == quiz_id
+        if matches and q["recovered"]:
+            next_checks.append(q["next_review"])
+    if next_checks:
+        return dict(
+            original=sum(q["is_correct"] for q in bank),
+            current=sum(q["current"] for q in bank),
+            total=len(bank),
+            follow_up=min(next_checks),
+        )
+
+
 def recommend(course):
-    """Rank urgency and actionable work. All reasons are visible to the student."""
+    """Rank urgency and actionable work. Show the two most useful reasons."""
     exam, pending, cards, tasks = (course[k] for k in ("exam", "pending", "cards", "tasks"))
     due = [t for t in tasks if t["study_date"] <= date.today().isoformat()]
     reasons, priority = [], 0
@@ -136,7 +155,7 @@ def recommend(course):
     course.update(
         priority=priority,
         focus=title,
-        reason=" · ".join(reasons) or "Build on your latest material",
+        reason=" · ".join(reasons[:2]) or "Build on your latest material",
     )
 
 
@@ -150,7 +169,11 @@ def overview(conn, user_id):
     tasks = [dict(t, course_name=c["name"]) for c in courses for t in c["tasks"]]
     upcoming = sorted([c for c in courses if c["exam"]], key=lambda c: c["exam"]["days"])
     recent = sorted(
-        [dict(m, course_name=c["name"]) for c in courses for m in c["materials"]],
+        [
+            dict(m, course_id=c["id"], course_name=c["name"])
+            for c in courses
+            for m in c["materials"]
+        ],
         key=lambda m: (m["last_opened"] or m["uploaded_at"], m["id"]),
         reverse=True,
     )
@@ -172,6 +195,18 @@ def overview(conn, user_id):
         )
     }
     pending = [q for c in courses for q in c["pending"]]
+    for course in courses:
+        course["review_id"] = next(
+            (reviews[q["latest"]] for q in course["pending"] if q["latest"] in reviews), None
+        )
+    unfinished = rows(
+        conn,
+        """SELECT q.id,q.kind,q.question_count,q.draft,m.filename,c.name,c.id AS course_id
+        FROM quizzes q JOIN materials m ON q.material_id=m.id JOIN courses c ON m.course_id=c.id
+        WHERE c.user_id=? AND q.completed=0 AND coalesce(q.kind,'')!='diagnostic' AND q.id NOT IN (SELECT review_quiz_id FROM quiz_reviews)
+        ORDER BY q.id DESC""",
+        user_id,
+    )
     next_miss = max(
         pending,
         key=lambda q: (q["last_event"]["time"], q["last_event"]["order"], q["qid"]),
@@ -184,6 +219,7 @@ def overview(conn, user_id):
         upcoming=upcoming,
         recent=recent,
         active=active,
+        unfinished=unfinished,
         next_task=min(tasks, key=lambda t: (t["study_date"], t["id"]), default=None),
         pending=pending,
         next_miss=next_miss,

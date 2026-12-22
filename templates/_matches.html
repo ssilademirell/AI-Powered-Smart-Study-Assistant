@@ -1,0 +1,6 @@
+{% from "tools.html" import source_row %}
+{% for m in matches %}
+  {{ source_row(m) }}
+{% else %}
+  <p>No matching materials. Try a different title or <a href="/courses">open your courses</a>.</p>
+{% endfor %}

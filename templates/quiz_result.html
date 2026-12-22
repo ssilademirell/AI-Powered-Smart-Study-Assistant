@@ -5,6 +5,7 @@
     <div class="eyebrow">{{ quiz.course_name }} · {{ quiz.filename }}</div>
     <div class="count">{{ percentage }}%</div>
     <p>You answered {{ quiz.score }} out of {{ quiz.question_count }} questions correctly.</p>
+    {% include "_recovery.html" %}
     {% if quiz.kind=='diagnostic' %}
       <h3>Suggested starting difficulty · {{ recommended_level }}</h3>
       <p>This is a snapshot of five answers. You can always choose your own difficulty.</p>
@@ -18,13 +19,13 @@
       {% if missed_count %}{% if quiz.focused_review_id %}<a class="btn"
                                                              href="/quizzes/{{ quiz.focused_review_id }}">Open focused review</a>{% else %}
         <form method="post" action="/quizzes/{{ quiz.id }}/review">{{ token() }}<button>Review {{ missed_count }} missed question{{ 's' if missed_count!=1 }}</button></form>{% endif %}{% endif %}
-    <a href="/mistakes">Mistake notebook</a><a href="/quizzes?material_id={{ quiz.material_id }}">New quiz</a><a href="/dashboard">Dashboard</a>
+    <a href="/mistakes?course_id={{ quiz.course_id }}">Mistake notebook</a><a href="/quizzes?material_id={{ quiz.material_id }}">New quiz</a><a href="/dashboard">Dashboard</a>
   </div>
 </section>
-{% for q in results %}
+{% for q in results|sort(attribute='is_correct') %}
   <section class="panel">
     <span class="tag {{ 'warn' if not q.is_correct }}">{{ 'Correct' if q.is_correct else 'Unanswered' if q.is_unanswered else 'Incorrect' }}</span> <small>{{ q.topic }}</small>
-    <h3>{{ loop.index }}. {{ q.question }}</h3>
+    <h3>{{ q.idx + 1 }}. {{ q.question }}</h3>
     {% for opt in q.options %}<div class="option {{ 'right' if loop.index0==q.correct else 'wrong' if loop.index0==q.selected }}">{{ q.option_letters[loop.index0] }} · {{ opt }}{% if loop.index0==q.selected %} · Your answer{% endif %}{% if loop.index0==q.correct %} · Correct{% endif %}</div>{% endfor %}
     <p>{{ q.explanation }}</p>
     {{ evidence(quiz.material_id,q,quiz.id,q.idx) }}

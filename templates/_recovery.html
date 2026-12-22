@@ -1,0 +1,7 @@
+{% if recovery %}
+  <div class="recovery">
+    <strong>Course progress</strong>
+    <span>First answers {{ recovery.original }}/{{ recovery.total }} · Latest answers {{ recovery.current }}/{{ recovery.total }}</span>
+    <span>Next check for this practice · <time datetime="{{ recovery.follow_up }}">{{ recovery.follow_up }}</time></span>
+  </div>
+{% endif %}
