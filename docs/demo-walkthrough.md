@@ -1,5 +1,16 @@
 # Smart Study Assistant demo
 
+## Optional level check and personalized study
+
+Start with a student who has five minutes before class. Use a demonstration account and materials you can share.
+
+1. Save a note and show the automatically prepared topics. Start a short session immediately. Return to the course to show that **Check my level** is optional.
+2. Open a saved example that draws from two sources. Follow the verified quote to its highlighted PDF page. Point out that the quote can be checked independently.
+3. Correct a mistake in **Mistake notebook**. Compare the first and latest answers on **Progress**, then show the next review date. If time permits, miss that question in a mock exam and show that it reopens.
+4. In **Study planner**, share a weekly limit across two courses and leave a day free. Show the distribution before the nearer exam. Rebalance unfinished work and point out a completed task that stayed in place.
+
+Keep a saved quiz and summary available for the presentation. Live generation depends on network access and Gemini availability. A five-question check gives a starting point, not an exam prediction.
+
 ## Presentation walkthrough
 
 Prepare a course with a note, one completed quiz, several cards and a future exam. Use the sample text below if needed. Keep the saved summary and an existing quiz available in case the network is unavailable.

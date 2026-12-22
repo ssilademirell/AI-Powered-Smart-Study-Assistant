@@ -1051,3 +1051,25 @@ blockquote a {
     transition: none !important
   }
 }
+
+.sources {
+  flex: 1 0 100%;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.sources summary {color: var(--accent); font-weight: 600}
+.sources label {margin: .65rem 0; cursor: pointer}
+.sources input {flex: none}
+
+.keyhint {display:block; margin:.6rem 0}
+@media (pointer:coarse) { .keyhint {display:none} }
+
+.week { display:grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .65rem; margin-top:.9rem }
+.week input { min-width:0; padding-inline:.5rem }
+.week .day { background:var(--field); padding:.7rem; border:1px solid var(--line); border-radius:12px }
+.day small, .day strong {display:block; overflow-wrap:anywhere}
+.day strong {margin:.35rem 0}
+.day small+small { margin-top:.45rem }
+@media (max-width:1180px) { .week {grid-template-columns: repeat(4,minmax(0,1fr))} }
+@media (max-width:620px) { .week {grid-template-columns: repeat(2,minmax(0,1fr))} }

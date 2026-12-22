@@ -10,20 +10,24 @@
         <label>Questions<select name="question_count">{% for n in (5,10,15,20) %}<option>{{ n }}</option>{% endfor %}</select></label>
         <label>
           Difficulty<select name="difficulty">
+          <option selected>Adaptive</option>
           <option>Easy</option>
-          <option selected>Medium</option>
+          <option>Medium</option>
           <option>Hard</option>
           </select>
         </label>
         {{ language() }}<button>Generate quiz</button>
+        {% set other_sources = materials %}{% set dynamic = true %}
+        {% include "_sources.html" %}
       </form>
+      <small>Adaptive uses your latest answers per material. It starts at Medium and gives more practice on missed topics.</small>
     </section>
     <section class="panel">
       <div class="between">
         <h2>Quiz history</h2>
         <a href="/exams">Mock exams →</a>
       </div>
-    {% for q in quizzes %}<a class="row" href="/quizzes/{{ q.id }}{{ '/result' if q.completed }}"><i class="tile">{{ icon("pen") }}</i><div class="grow"><h3>{{ q.filename }}</h3><small>{{ 'Focused Review' if q.review_of else q.difficulty }} · {{ q.language }} · {{ q.created_at[:10] }}</small></div><strong>{{ (q.score ~ '/' ~ q.question_count) if q.completed else 'Resume' }} →</strong></a>
+    {% for q in quizzes %}<a class="row" href="/quizzes/{{ q.id }}{{ '/result' if q.completed }}"><i class="tile">{{ icon("pen") }}</i><div class="grow"><h3>{{ labels.get(q.set_id,q.filename) }}</h3><small>{{ 'Focused Review' if q.review_of else 'Level check' if q.kind=='diagnostic' else 'New scenario' if q.kind=='variant' else q.difficulty }} · {{ q.language }} · {{ q.created_at[:10] }}</small></div><strong>{{ (q.score ~ '/' ~ q.question_count) if q.completed else 'Resume' }} →</strong></a>
 {% else %}<p>Generate a quiz to get started.</p>{% endfor %}</section>
 {% else %}{{ empty() }}{% endif %}
 {% endblock %}

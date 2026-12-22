@@ -1,6 +1,6 @@
 # Smart Study Assistant
 
-Smart Study Assistant turns a student's own PDFs and notes into a daily study session. A missed question creates a review opportunity. A correct retry records recovery while preserving the original score.
+Smart Study Assistant turns a student's own PDFs and notes into a daily study session. Start with a note and a few free minutes. The dashboard uses the student's course deadlines and previous answers to suggest what to do next. A correct retry changes the review queue while preserving the original score. The level check and weekly schedule are both optional.
 
 ![Example dashboard with a 15-minute study session and an upcoming exam](docs/dashboard.png)
 
@@ -14,12 +14,13 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
 
 ## What students can do
 
-- **Study by course.** Add a text-based PDF (up to 10 MB and 200 pages) or a written note (up to 100,000 characters). Search filenames and text within a course.
-- **Check an explanation.** Ask about one material. The server matches an excerpt to the note or extracted PDF text before linking to the page. The link verifies the passage. Students still need to evaluate the interpretation.
+- **Study by course.** Upload up to five text-based PDFs together (10 MB, 200 pages and 500,000 extracted characters each) or save a written note (up to 100,000 characters). The app extracts headings and up to five starter cards per material locally when possible. Course topics stay editable in Topic tracker.
+- **Check an explanation.** Choose a main material and up to four more from the same course for chat, summaries or quizzes. History retains the source selection. When the server matches an excerpt, students can open the relevant note or highlighted PDF page. If precise highlighting fails, the link opens the original page. The original file stays unchanged. Students still need to evaluate the interpretation.
 - **Prepare a revision sheet.** Choose Detailed, Quick, Key concepts, Exam revision, Simple or Comparison in English or Turkish. Reopen a saved version, generate a fresh one or export it as a PDF.
+- **Choose a starting point.** Start studying immediately or select **Check my level** on a course. This generates five questions from up to five recent sources. Unfinished checks can be resumed or ignored. Only submitted answers affect progress.
 - **Practice deliberately.** Resume saved answers, review a missed set, turn a question into a flashcard or try a new scenario. New scenarios require a different prompt, the same answer target and a matching quotation.
-- **Plan a session.** Pick 5, 15, 30 or 60 minutes. Suggested activities include missed questions, due cards, scheduled work and reading. Estimates are upper budgets. A session with limited material can finish early.
-- **Prepare for an exam.** Track coverage and task completion, reorganize unfinished work and start a timed or untimed mock exam using a mix of topics from completed quizzes.
+- **Plan a session.** Pick 5, 15, 30 or 60 minutes. Suggested activities include missed questions, due cards, scheduled work, reading and unaided recall. Use Alt + 1–4 to select an answer during a session, then confirm it. Estimates are upper budgets. A session with limited material can finish early.
+- **Prepare for an exam.** See tracked topics with no matching quiz label, revisit weak topics and start a timed or untimed mock exam. The planner can share a weekly time budget across courses.
 
 ## Prerequisites
 
@@ -77,11 +78,18 @@ For additional Windows-specific notes, see the [local setup and trial guide](doc
 
 1. Create an account, choose **My courses** and create a course.
 2. Under **Add a material**, upload [the example lecture](test-data/sample_lecture_note.pdf) or paste a written note. Select **Ask AI**, **Summarize**, **Quiz** or **Flashcards**.
-3. Complete a quiz. Open **Mistake notebook** and try a missed set. The dashboard updates after a successful retry.
-4. Use **Topic tracker** to extract headings or enter topics manually. Create an exam plan in **Study planner**. **Reorganize plan** prioritizes unfinished tasks whose titles match weak topics. It keeps completed tasks and the daily limit for that plan. If the remaining work cannot fit, the original schedule is preserved.
+3. Start a **Focus session** directly or take a quiz. After a missed answer, open **Mistake notebook** and retry the question or select **Try a new scenario**. The dashboard updates after a successful retry.
+4. Check the extracted headings in **Topic tracker** and edit the list as needed. Create a plan in **Study planner**. **Reorganize plan** prioritizes unfinished tasks whose titles match weak topics.
 5. Return to **Dashboard** to start a short focus session. Progress saves after each step. A timed mock exam continues to count down after leaving the page.
 
 See the [guided demo](docs/demo-walkthrough.md) for a reproducible example.
+
+## Optional planning and practice
+
+- **Adaptive quiz.** Every chosen source gets a question. Sources with unresolved errors receive more of the remaining questions. The generator receives weak topics to prioritize. Difficulty starts at Medium and uses the latest answers for each material. With fewer than three questions, a completed level check that covered this material can supply an initial estimate. Students can also choose Easy, Medium or Hard at any time.
+- **Review timing.** A later error in practice, a new scenario or a completed mock exam brings the question back. Correct answers after a mistake schedule checks after 1, 3, 7, 14 and 30 days. Another miss restarts the sequence. An unfinished mock exam keeps answers private until it ends.
+- **Weekly availability.** Set minutes for each weekday and use zero for a day off. **Save & rebalance** moves unfinished tasks for upcoming exams into available slots. It respects per-plan limits, shared limits and completed tasks. Nearer exams and weak topics get priority. **Rebalance all plans** reruns the schedule when work is overdue. A new plan can use shorter sessions down to ten minutes. If the scheduler cannot place all tasks, existing dates and limits stay unchanged.
+- **Source limits.** Summaries and chat accept up to 100,000 combined characters including document labels. Quizzes accept up to 100,000 characters per source and can make multiple AI requests. Removing a material also removes saved outputs that used it in a set. Course-level topics remain available for manual editing.
 
 ## How it works
 
@@ -89,12 +97,14 @@ See the [guided demo](docs/demo-walkthrough.md) for a reproducible example.
 | --- | --- |
 | Flask and Jinja | Account sessions, CSRF checks, course ownership, search, forms and responsive pages |
 | `database.py` | SQLite tables, foreign keys and additive upgrades of existing databases |
-| `learning.py` | Ranks courses by mistakes, exam proximity, due reviews, incomplete tasks and first-attempt accuracy |
+| `learning.py` and `attempts.py` | Rank courses by mistakes, exam proximity, due reviews, incomplete tasks and latest answers |
+| `adaptive_quiz.py` and `availability.py` | Allocate questions to materials and schedule unfinished tasks across courses |
+| `course_setup.py` and `source_sets.py` | Validate uploads, prepare local study aids and track selected sources |
 | `study_runs.py` and `workspace_routes.py` | Build sessions, record each answer, enforce exam deadlines and serve personalized reports |
 | `quiz_logic.py` and `flashcards_routes.py` | Score answers, track review outcomes and update recall intervals |
 | `ai_service.py` and `study_sources.py` | Request Gemini output, handle temporary server errors, check source text and create PDFs |
 
-First-attempt accuracy counts the original questions in each newly generated quiz. Focused reviews, repeated practice and mock exams are tracked separately. Topic labels require at least three questions. Below 65% is marked **Needs review**, 65–84% **Developing**, and 85% or above **Strong**. Course materials act as a fallback when older questions have no topic label. None of these measures predicts an exam grade.
+First-attempt accuracy counts the original questions in each submitted quiz or level check. Focused reviews, new scenarios, repeated practice and mock exams update the latest outcome for the same question. Topic ratings use the latest answers and require at least three distinct questions. Below 65% is marked **Needs review**, 65–84% **Developing**, and 85% or above **Strong**. Course materials act as a fallback when older questions have no topic label. None of these measures predicts an exam grade.
 
 The first flashcard ratings schedule **Again** in ten minutes, **Hard** in one day, **Good** in three days and **Easy** in seven days. Later intervals adapt to prior ratings. Due times use UTC. Quiz generation may sample long documents. Scanned PDFs require text extraction before upload. A revision sheet can span multiple pages for long responses.
 

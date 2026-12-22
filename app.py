@@ -1,13 +1,10 @@
 import json
 import os
 import random
-import re
 import secrets
 import sqlite3
-from collections import Counter
 from io import BytesIO
 
-import pymupdf
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -25,9 +22,11 @@ from flask import (
     url_for,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
-from werkzeug.utils import secure_filename
 
+from adaptive_quiz import build_set, difficulty_for
 from ai_service import SUMMARY_FORMATS, answer_question, generate_quiz, generate_summary
+from availability import limits_for, week_view
+from course_setup import add_materials, extract_topics, parse_pdf, store_topics
 from database import get_db_connection, init_db
 from database import init_flashcards as init_flashcards
 from database import init_study_planner as init_study_planner
@@ -42,7 +41,15 @@ from quiz_logic import (
     validate_and_score_quiz,
 )
 from security import check_csrf, csrf_token
-from study_sources import grounded_answer, source_pages, verify
+from source_sets import (
+    alternatives,
+    combined_text,
+    find_passage,
+    load_sources,
+    selection,
+    set_labels,
+    store_set,
+)
 from workspace_routes import workspace
 
 # ==========================================
@@ -51,7 +58,7 @@ from workspace_routes import workspace
 
 app = Flask(__name__)
 
-app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 52 * 1024 * 1024
 app.config["MAX_FORM_MEMORY_SIZE"] = 2 * 1024 * 1024
 app.config["MAX_FORM_PARTS"] = 1000
 
@@ -97,184 +104,6 @@ def remember_material(response):
 def init_study_tracker():
     # Existing callers can initialize all tables using the original entry point.
     init_db()
-
-
-def normalize_topic(text):
-
-    text = re.sub(r"\s+", " ", str(text or "")).strip()
-
-    # Remove slide numbers
-
-    text = re.sub(
-        r"^(?:slide|page|slayt|sayfa)\s*"
-        r"\d+\s*[:.\-–—]?\s*",
-        "",
-        text,
-        flags=re.IGNORECASE,
-    )
-
-    # Remove numbered headings
-
-    text = re.sub(r"^\d+(?:\.\d+)*[.)]?\s+", "", text)
-
-    # Remove continuation labels
-
-    text = re.sub(r"\s*\((?:continued|cont\.?|devam)\)\s*$", "", text, flags=re.IGNORECASE)
-
-    text = re.sub(r"\s*[-–—:]\s*(?:continued|cont\.?|devam)\s*$", "", text, flags=re.IGNORECASE)
-
-    text = re.sub(r"\s+continued\s*$", "", text, flags=re.IGNORECASE)
-
-    return text.strip(" •–-:;")
-
-
-# ==========================================
-# AUTOMATIC TOPIC EXTRACTION
-# ==========================================
-
-
-def extract_topics(content, pdf_data=None, max_topics=40):
-
-    topics = []
-    seen = set()
-
-    ignored_titles = {
-        "contents",
-        "table of contents",
-        "thank you",
-        "questions",
-        "references",
-        "copyright",
-        "agenda",
-        "outline",
-        "resources",
-        "slide",
-        "page",
-        "summary",
-        "end",
-        "the end",
-        "içindekiler",
-        "kaynakça",
-        "teşekkürler",
-        "sorular",
-    }
-
-    def add_topic(text):
-
-        if len(topics) >= max_topics:
-            return
-
-        text = normalize_topic(text)
-
-        if len(text) < 3 or len(text) > 120:
-            return
-
-        if len(text.split()) > 12:
-            return
-
-        if not any(char.isalpha() for char in text):
-            return
-
-        if text.casefold() in ignored_titles:
-            return
-
-        if text.endswith((".", "?", "!", ",")):
-            return
-
-        if re.search(r"https?://|www\.|@", text):
-            return
-
-        key = text.casefold()
-
-        if key in seen:
-            return
-
-        seen.add(key)
-
-        topics.append(text)
-
-    # PDF bookmarks
-
-    if pdf_data:
-        try:
-            with pymupdf.open(stream=pdf_data, filetype="pdf") as document:
-                for item in document.get_toc():
-                    add_topic(item[1])
-
-                # Detect headings using font size
-
-                if not topics:
-                    for page in document:
-                        lines = []
-                        font_sizes = Counter()
-
-                        blocks = page.get_text("dict")["blocks"]
-
-                        for block in blocks:
-                            for line in block.get("lines", []):
-                                spans = line.get("spans", [])
-
-                                if not spans:
-                                    continue
-
-                                text = " ".join(span["text"] for span in spans).strip()
-
-                                if not text:
-                                    continue
-
-                                size = max(span["size"] for span in spans)
-
-                                bold = any(
-                                    "bold" in span["font"].lower()
-                                    or bool(span.get("flags", 0) & 16)
-                                    for span in spans
-                                )
-
-                                font_sizes[round(size, 1)] += len(text)
-
-                                lines.append((text, size, bold))
-
-                        if not font_sizes:
-                            continue
-
-                        normal_size = font_sizes.most_common(1)[0][0]
-
-                        for text, size, bold in lines:
-                            if size >= normal_size * 1.15:
-                                add_topic(text)
-
-                            elif bold and size >= normal_size:
-                                add_topic(text)
-
-                        if len(topics) >= max_topics:
-                            break
-
-        except Exception as error:
-            app.logger.warning("Topic extraction failed: %s", type(error).__name__)
-
-    # Fallback text extraction
-
-    if len(topics) < 3:
-        for line in (content or "").splitlines():
-            line = line.strip()
-
-            if not line:
-                continue
-
-            if (
-                re.match(r"^(slide|page|slayt|sayfa)\s*\d+", line, flags=re.IGNORECASE)
-                or line.isupper()
-                or line.endswith(":")
-                or re.match(r"^\d+(?:\.\d+)*[.)]?\s+", line)
-            ):
-                add_topic(line)
-
-            if len(topics) >= max_topics:
-                break
-
-    print(f"Extracted {len(topics)} unique topics.", flush=True)
-
-    return topics
 
 
 # ==========================================
@@ -425,7 +254,10 @@ def dashboard():
         return redirect(url_for("login"))
     conn = get_db_connection()
     try:
-        return render_template("dashboard.html", **overview(conn, session["user_id"]))
+        uid = session["user_id"]
+        limits = limits_for(conn, uid)
+        workload = week_view(conn, uid, limits)[0] if limits else None
+        return render_template("dashboard.html", workload=workload, **overview(conn, uid))
     finally:
         conn.close()
 
@@ -549,21 +381,6 @@ def delete_course(course_id):
 # ==========================================
 
 
-def save_course_material(course_id, filename, content, pdf_data, page_count):
-    conn = get_db_connection()
-    try:
-        conn.execute(
-            """
-            INSERT INTO materials (course_id, filename, content, pdf_data, page_count)
-            VALUES (?, ?, ?, ?, ?)
-        """,
-            (course_id, filename, content, pdf_data, page_count),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-
 def save_written_note(course_id):
     title = request.form.get("note_title", "").strip()
     content = request.form.get("note_content", "")
@@ -578,7 +395,7 @@ def save_written_note(course_id):
         flash("Notes must be 100,000 characters or fewer.", "error")
     else:
         # A text note has no PDF attachment or pages in the existing schema.
-        save_course_material(course_id, title, content, b"", 0)
+        add_materials(course_id, [(title, content, b"", 0)])
         flash("Written note saved successfully!", "success")
 
     return redirect(url_for("materials", course_id=course_id))
@@ -616,73 +433,18 @@ def materials(course_id):
         if material_type != "pdf":
             abort(400, description="Unsupported material type.")
 
-        file = request.files.get("pdf_file")
-
-        if not file or not file.filename:
-            flash("Please select a PDF file.", "error")
-
-            return redirect(url_for("materials", course_id=course_id))
-
-        filename = secure_filename(file.filename)
-
-        if not filename.lower().endswith(".pdf"):
-            flash("Only PDF files are allowed.", "error")
-
-            return redirect(url_for("materials", course_id=course_id))
-
-        pdf_data = file.read()
-
-        if not pdf_data:
-            flash("The selected PDF is empty.", "error")
-
-            return redirect(url_for("materials", course_id=course_id))
-
-        if len(pdf_data) > 10 * 1024 * 1024:
-            flash("Maximum file size is 10 MB.", "error")
-
-            return redirect(url_for("materials", course_id=course_id))
-
+        files = request.files.getlist("pdf_file")
         try:
-            with pymupdf.open(stream=pdf_data, filetype="pdf") as document:
-                if not document.is_pdf or document.needs_pass:
-                    raise ValueError("Invalid or encrypted PDF")
-
-                page_count = len(document)
-
-                if page_count > 200:
-                    raise ValueError("Maximum 200 pages allowed")
-
-                text_parts = []
-                total_length = 0
-
-                for page in document:
-                    page_text = page.get_text()
-
-                    total_length += len(page_text)
-
-                    if total_length > 500000:
-                        raise ValueError("PDF text is too long")
-
-                    text_parts.append(page_text)
-
-                content = "\n".join(text_parts)
-
-        except Exception as error:
-            app.logger.warning("PDF processing failed: %s", type(error).__name__)
-
-            flash("The PDF could not be processed. Check the file format and size.", "error")
-
-            return redirect(url_for("materials", course_id=course_id))
-
-        if not content.strip():
-            flash("No readable text was found in this PDF.", "error")
-
-            return redirect(url_for("materials", course_id=course_id))
-
-        save_course_material(course_id, filename, content, pdf_data, page_count)
-
-        flash("PDF uploaded successfully!", "success")
-
+            if not files or len(files) > 5:
+                raise ValueError("Choose up to five PDF files.")
+            uploads = [parse_pdf(file) for file in files]
+            add_materials(course_id, uploads)
+            flash(
+                "PDF uploaded successfully!" if len(files) == 1 else f"Added {len(files)} PDFs.",
+                "success",
+            )
+        except ValueError as error:
+            flash(str(error), "error")
         return redirect(url_for("materials", course_id=course_id))
 
     conn = get_db_connection()
@@ -702,6 +464,16 @@ def materials(course_id):
         (course_id, request.args.get("q", "").strip(), request.args.get("q", "").strip()),
     ).fetchall()
     course = insights(conn, dict(course))
+    level = conn.execute(
+        """SELECT q.id,q.score,q.language,q.completed,q.set_id,m.filename
+        FROM quizzes q JOIN materials m ON m.id=q.material_id
+        WHERE m.course_id=? AND q.kind='diagnostic' ORDER BY q.id DESC LIMIT 1""",
+        (course_id,),
+    ).fetchone()
+    if level:
+        course["level"] = dict(
+            level, sources=set_labels(conn, [level]).get(level["set_id"], level["filename"])
+        )
 
     conn.close()
 
@@ -847,6 +619,13 @@ def summary(material_id):
 
     if request.method == "POST":
         check_csrf()
+        conn = get_db_connection()
+        try:
+            sources = load_sources(
+                conn, material_id, request.form.getlist("extra_id"), session["user_id"]
+            )
+        finally:
+            conn.close()
 
         language = request.form.get("language", "English")
 
@@ -854,14 +633,17 @@ def summary(material_id):
             language = "English"
 
         try:
-            content = (material["content"] or "").strip()
+            content = combined_text(sources).strip()
 
             if not content:
                 flash("The study material is empty.", "error")
                 return redirect(url_for("summary", material_id=material_id))
 
             if len(content) > 100000:
-                flash("This document is too long for a single summary.", "error")
+                flash(
+                    "The selected materials exceed 100,000 characters. Try fewer sources or a shorter note.",
+                    "error",
+                )
 
                 return redirect(url_for("summary", material_id=material_id))
 
@@ -871,9 +653,15 @@ def summary(material_id):
             conn = get_db_connection()
             try:
                 cached = conn.execute(
-                    """SELECT id FROM summaries WHERE material_id=? AND language=?
-                    AND format=? ORDER BY id DESC LIMIT 1""",
-                    (material_id, language, style),
+                    """SELECT s.id FROM summaries s LEFT JOIN source_sets g ON g.id=s.set_id
+                    WHERE s.material_id=? AND s.language=? AND s.format=? AND g.selection IS ?
+                    ORDER BY s.id DESC LIMIT 1""",
+                    (
+                        material_id,
+                        language,
+                        style,
+                        selection(sources) if len(sources) > 1 else None,
+                    ),
                 ).fetchone()
             finally:
                 conn.close()
@@ -900,11 +688,11 @@ def summary(material_id):
                     (
                         material_id,
                         language, format,
-                        content
+                        content, set_id
                     )
-                    VALUES (?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?)
                 """,
-                    (material_id, language, style, result),
+                    (material_id, language, style, result, store_set(conn, sources)),
                 )
 
                 conn.commit()
@@ -933,10 +721,17 @@ def summary(material_id):
         (material_id,),
     ).fetchall()
 
+    other_sources = alternatives(conn, material)
+    labels = set_labels(conn, saved_summaries)
     conn.close()
 
     return render_template(
-        "summary.html", material=material, summaries=saved_summaries, name=session["user_name"]
+        "summary.html",
+        other_sources=other_sources,
+        labels=labels,
+        material=material,
+        summaries=saved_summaries,
+        name=session["user_name"],
     )
 
 
@@ -990,11 +785,13 @@ def summaries_home():
             (session["user_id"],),
         ).fetchall()
 
+        labels = set_labels(conn, saved_summaries)
     finally:
         conn.close()
 
     return render_template(
         "summaries.html",
+        labels=labels,
         materials=user_materials,
         summaries=saved_summaries,
         name=session["user_name"],
@@ -1076,14 +873,22 @@ def assistant(material_id):
 
         messages = conn.execute(
             """
-            SELECT *
-            FROM chat_history
-            WHERE material_id = ?
-            ORDER BY id ASC
+            SELECT h.*,m.filename AS source_name,g.selection
+            FROM chat_history h LEFT JOIN materials m ON m.id=h.citation_id
+            LEFT JOIN source_sets g ON g.id=h.set_id
+            WHERE h.material_id = ?
+            ORDER BY h.id ASC
         """,
             (material_id,),
         ).fetchall()
 
+        other_sources = alternatives(conn, material)
+        labels = set_labels(conn, messages)
+        if request.method == "POST":
+            check_csrf()
+            sources = load_sources(
+                conn, material_id, request.form.getlist("extra_id"), session["user_id"]
+            )
         user_materials = conn.execute(
             """
             SELECT materials.id,
@@ -1103,8 +908,6 @@ def assistant(material_id):
         conn.close()
 
     if request.method == "POST":
-        check_csrf()
-
         question = request.form.get("question", "").strip()
 
         language = request.form.get("language", "English")
@@ -1122,20 +925,25 @@ def assistant(material_id):
 
             return redirect(url_for("assistant", material_id=material_id))
 
-        if len(material["content"]) > 100000:
-            flash("This document is too long for AI processing.", "error")
+        content = combined_text(sources)
+        if len(content) > 100000:
+            flash(
+                "The selected materials exceed 100,000 characters. Try fewer sources or a shorter note.",
+                "error",
+            )
 
             return redirect(url_for("assistant", material_id=material_id))
 
         history = ""
 
-        for message in messages[-5:]:
+        key = selection(sources) if len(sources) > 1 else None
+        for message in [m for m in messages if m["selection"] == key][-5:]:
             history += f"Student: {message['question']}\nAssistant: {message['answer']}\n"
 
         try:
-            answer = answer_question(material["content"], question, language, history[-20000:])
+            answer = answer_question(content, question, language, history[-20000:])
 
-            answer, quote, page = grounded_answer(answer, material, language)
+            answer, quote, page, citation_id = find_passage(answer, sources, language)
             if not answer or not answer.strip():
                 raise ValueError("Empty AI response")
 
@@ -1149,11 +957,20 @@ def assistant(material_id):
                         material_id,
                         question,
                         answer,
-                        language,quote,page
+                        language,quote,page,citation_id,set_id
                     )
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                    (material_id, question, answer, language, quote, page),
+                    (
+                        material_id,
+                        question,
+                        answer,
+                        language,
+                        quote,
+                        page,
+                        citation_id,
+                        store_set(conn, sources),
+                    ),
                 )
 
                 conn.commit()
@@ -1173,6 +990,11 @@ def assistant(material_id):
         material=material,
         materials=user_materials,
         messages=messages,
+        other_sources=other_sources,
+        labels=labels,
+        checked_ids=messages[-1]["selection"].split(",")
+        if messages and messages[-1]["selection"]
+        else [],
         name=session["user_name"],
     )
 
@@ -1251,141 +1073,62 @@ def quizzes_home():
         if count not in [5, 10, 15, 20]:
             count = 5
 
-        if difficulty not in ["Easy", "Medium", "Hard"]:
+        if difficulty not in ["Easy", "Medium", "Hard", "Adaptive"]:
             difficulty = "Medium"
 
         if language not in ["English", "Turkish"]:
             language = "English"
 
+        if not material_id:
+            flash("Select a material to start.", "error")
+            return redirect(url_for("quizzes_home"))
+        diagnostic = request.form.get("kind") == "diagnostic"
+        kind = "diagnostic" if diagnostic else "quiz"
+        if diagnostic:
+            count, difficulty = 5, "Medium"
         conn = get_db_connection()
-
-        material = conn.execute(
-            """
-            SELECT materials.*
-            FROM materials
-            JOIN courses
-                ON courses.id = materials.course_id
-            WHERE materials.id = ?
-            AND courses.user_id = ?
-        """,
-            (material_id, session["user_id"]),
-        ).fetchone()
-
-        conn.close()
-
-        if not material:
-            flash("Please select a valid document.", "error")
-
-            return redirect(url_for("quizzes_home"))
-
-        if len(material["content"]) > 100000:
-            flash("This document is too long.", "error")
-
-            return redirect(url_for("quizzes_home"))
-
-        max_gen_attempts = 3
-        questions = None
-        last_error = None
-
-        for attempt in range(1, max_gen_attempts + 1):
-            try:
-                candidate = generate_quiz(material["content"], count, difficulty, language)
-
-                if not isinstance(candidate, list) or not candidate:
-                    raise ValueError("Invalid quiz structure")
-
-                pages = source_pages(material)
-                validated_questions = []
-                for item in candidate:
-                    if not isinstance(item, dict):
-                        raise ValueError("Invalid question item")
-
-                    q_text = item.get("question")
-                    options = item.get("options")
-                    correct_idx = item.get("correct_index")
-
-                    if not isinstance(q_text, str) or not q_text.strip():
-                        raise ValueError("Missing question text")
-
-                    if (
-                        not isinstance(options, list)
-                        or len(options) != 4
-                        or not all(isinstance(opt, str) and opt.strip() for opt in options)
-                        or len({opt.strip().casefold() for opt in options}) != 4
-                    ):
-                        raise ValueError("Invalid options list")
-
-                    if (
-                        isinstance(correct_idx, bool)
-                        or not isinstance(correct_idx, int)
-                        or not (0 <= correct_idx < len(options))
-                    ):
-                        raise ValueError("Invalid correct_index")
-
-                    quote, page = verify(item.get("quote"), pages)
-                    validated_questions.append(
-                        {
-                            "topic": str(item.get("topic") or "").strip()[:90],
-                            "quote": quote,
-                            "page": page,
-                            "question": q_text.strip(),
-                            "options": [opt.strip() for opt in options],
-                            "correct_index": correct_idx,
-                            "explanation": str(item.get("explanation") or "").strip(),
-                        }
-                    )
-
-                questions = validated_questions
-                break
-
-            except Exception as error:
-                last_error = error
-                if not isinstance(error, ValueError):
-                    break
-                app.logger.warning(
-                    "Quiz generation attempt %d/%d failed: %s",
-                    attempt,
-                    max_gen_attempts,
-                    type(error).__name__,
-                )
-
-        if not questions:
-            app.logger.warning(
-                "Quiz generation exhausted after %d attempts: %s",
-                attempt,
-                type(last_error).__name__ if last_error else "Unknown",
-            )
-            flash("Quiz generation is unavailable. Please try again.", "error")
-            return redirect(url_for("quizzes_home"))
-
-        conn = get_db_connection()
-
         try:
-            cursor = conn.execute(
-                """
-                INSERT INTO quizzes
-                (
-                    material_id,
-                    language,
-                    difficulty,
-                    question_count,
-                    questions
-                )
-                VALUES (?, ?, ?, ?, ?)
-            """,
+            sources = load_sources(
+                conn, material_id, request.form.getlist("extra_id"), session["user_id"]
+            )
+            cid = sources[0]["course_id"]
+            course = insights(conn, {"id": cid})
+        finally:
+            conn.close()
+        if any(len(m["content"]) > 100000 for m in sources):
+            flash("Each quiz source must be under 100,000 characters.", "error")
+            return redirect(url_for("materials", course_id=cid))
+        try:
+            questions, difficulty = build_set(
+                generate_quiz, course, sources, count, difficulty, language, kind
+            )
+        except Exception as error:
+            app.logger.warning("Quiz generation failed: %s", type(error).__name__)
+            flash(
+                "Quiz generation is unavailable. Start a focus session or try again later.", "error"
+            )
+            return redirect(
+                url_for("materials", course_id=cid)
+                if diagnostic
+                else url_for("quizzes_home", material_id=material_id)
+            )
+        conn = get_db_connection()
+        try:
+            quiz_id = conn.execute(
+                """INSERT INTO quizzes
+                (material_id,language,difficulty,question_count,questions,kind,set_id)
+                VALUES (?,?,?,?,?,?,?)""",
                 (
                     material_id,
                     language,
                     difficulty,
                     len(questions),
                     json.dumps(questions, ensure_ascii=False),
+                    kind,
+                    store_set(conn, sources),
                 ),
-            )
-
-            quiz_id = cursor.lastrowid
-
+            ).lastrowid
             conn.commit()
-
         finally:
             conn.close()
 
@@ -1396,7 +1139,7 @@ def quizzes_home():
     try:
         user_materials = conn.execute(
             """
-            SELECT materials.id,
+            SELECT materials.id, materials.course_id,
                    materials.filename,
                    materials.page_count,
                    courses.name AS course_name
@@ -1411,7 +1154,7 @@ def quizzes_home():
 
         quiz_history = conn.execute(
             """
-            SELECT quizzes.id,
+            SELECT quizzes.id,quizzes.kind,quizzes.set_id,
                    quizzes.language,
                    quizzes.difficulty,
                    quizzes.question_count,
@@ -1433,11 +1176,13 @@ def quizzes_home():
             (session["user_id"],),
         ).fetchall()
 
+        labels = set_labels(conn, quiz_history)
     finally:
         conn.close()
 
     return render_template(
         "quizzes.html",
+        labels=labels,
         materials=user_materials,
         quizzes=quiz_history,
         selected_material=request.args.get("material_id", type=int),
@@ -1460,7 +1205,9 @@ def get_user_quiz(quiz_id, conn=None):
         return conn.execute(
             """
             SELECT quizzes.*,
-                   materials.filename,
+                   coalesce((SELECT group_concat(m.filename,' · ') FROM source_members sm
+                        JOIN materials m ON m.id=sm.material_id WHERE sm.set_id=quizzes.set_id),
+                        materials.filename) AS filename, materials.course_id,
                    courses.name AS course_name,
                    previous_review.source_quiz_id AS review_of,
                    next_review.review_quiz_id AS focused_review_id
@@ -1604,6 +1351,7 @@ def quiz_result(quiz_id):
 
     return render_template(
         "quiz_result.html",
+        recommended_level=difficulty_for([dict(current=q["is_correct"]) for q in results]),
         quiz=quiz_view,
         results=results,
         percentage=percentage,
@@ -1648,6 +1396,8 @@ def create_focused_review(quiz_id):
                     "correct_index": original_indexes.index(result["correct"]),
                     "explanation": result["explanation"],
                     "topic": result["topic"],
+                    "source_id": result["source_id"],
+                    "source_name": result["source_name"],
                     "quote": result["quote"],
                     "page": result["page"],
                 }
@@ -1655,8 +1405,8 @@ def create_focused_review(quiz_id):
 
         review_id = conn.execute(
             """
-            INSERT INTO quizzes (material_id, language, difficulty, question_count, questions)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO quizzes (material_id, language, difficulty, question_count, questions,set_id)
+            VALUES (?, ?, ?, ?, ?, ?)
         """,
             (
                 quiz["material_id"],
@@ -1664,6 +1414,7 @@ def create_focused_review(quiz_id):
                 quiz["difficulty"],
                 len(questions),
                 json.dumps(questions, ensure_ascii=False),
+                quiz["set_id"],
             ),
         ).lastrowid
         conn.execute(
@@ -1781,49 +1532,7 @@ def study_tracker():
 
                         return redirect(url_for("study_tracker", course_id=course_id))
 
-                    existing_topics = conn.execute(
-                        """
-                        SELECT title
-                        FROM study_topics
-                        WHERE course_id = ?
-                    """,
-                        (course_id,),
-                    ).fetchall()
-
-                    existing_titles = {
-                        normalize_topic(topic["title"]).casefold() for topic in existing_topics
-                    }
-
-                    added_count = 0
-
-                    for title in extracted_topics:
-                        title = normalize_topic(title)
-
-                        key = title.casefold()
-
-                        if not title:
-                            continue
-
-                        if key in existing_titles:
-                            continue
-
-                        conn.execute(
-                            """
-                            INSERT INTO study_topics
-                            (
-                                course_id,
-                                title,
-                                completed
-                            )
-                            VALUES (?, ?, 0)
-                        """,
-                            (course_id, title),
-                        )
-
-                        existing_titles.add(key)
-
-                        added_count += 1
-
+                    added_count = store_topics(conn, course_id, extracted_topics)
                     conn.commit()
 
                     if added_count:

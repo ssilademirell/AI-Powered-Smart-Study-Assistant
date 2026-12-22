@@ -16,6 +16,7 @@
                                data-confirm="Clear this material’s conversation?">{{ token() }}<button class="danger text">Clear chat</button></form>{% endif %}</div>
         {% for m in messages %}
           <article class="entry">
+            {% if m.set_id %}<small>{{ labels.get(m.set_id) }}</small>{% endif %}
             <div class="bubble">{{ m.question }}</div>
             <div class="reading">{{ m.answer }}</div>
             {{ evidence(material.id,m) }}
@@ -33,6 +34,7 @@
                             required
                             placeholder="Explain the main idea with an example."></textarea>
         </label>
+        {% include "_sources.html" %}
         <div class="line end">
           {{ language() }}<button>Ask assistant {{ icon("arrow") }}</button>
         </div>

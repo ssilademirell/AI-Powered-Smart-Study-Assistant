@@ -11,8 +11,9 @@
       {% if summaries %}<label class="line"><input type="checkbox"
                                                    name="refresh"
                                                    value="yes">Generate fresh</label>{% endif %}
+      {% include "_sources.html" %}
     </form>
-    <p>Existing summaries are reused by language and format. Choose Exam revision for a compact printable sheet.</p>
+    <p>Existing summaries are reused by source selection, language and format. Choose Exam revision for a compact printable sheet.</p>
     <div class="line"><a href="/assistant/{{ material.id }}">Ask a question</a><a href="/quizzes?material_id={{ material.id }}">Quiz me</a><a href="/materials/view/{{ material.id }}"
                                                                                                                                               target="_blank"
                                                                                                                                               rel="noopener">Open source ↗</a></div>
@@ -23,7 +24,7 @@
         <h2>{{ s.format }} · {{ s.language }}</h2>
         <a class="btn soft" href="/summaries/{{ s.id }}/revision.pdf">Download PDF</a>
       </div>
-      <small>{{ s.created_at[:16] }} UTC</small>
+      <small>{{ labels.get(s.set_id,material.filename) }} · {{ s.created_at[:16] }} UTC</small>
       <div class="reading">{{ s.content }}</div>
     </section>
   {% endfor %}

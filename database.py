@@ -193,10 +193,41 @@ def upgrade_workspace():
     conn = get_db_connection()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        conn.execute("""CREATE TABLE IF NOT EXISTS source_sets (
+            id INTEGER PRIMARY KEY, course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+            selection TEXT NOT NULL, UNIQUE(course_id, selection)
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS source_members (
+            set_id INTEGER NOT NULL REFERENCES source_sets(id) ON DELETE CASCADE,
+            material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+            PRIMARY KEY(set_id, material_id)
+        )""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS remove_related_sets BEFORE DELETE ON materials
+            BEGIN DELETE FROM source_sets WHERE id IN
+            (SELECT set_id FROM source_members WHERE material_id=OLD.id); END""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS weekly_limits (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+            minutes INTEGER NOT NULL CHECK(minutes BETWEEN 0 AND 720),
+            PRIMARY KEY(user_id, weekday)
+        )""")
+        bundle = "INTEGER REFERENCES source_sets(id) ON DELETE CASCADE"
         additions = {
-            "summaries": {"format": "TEXT NOT NULL DEFAULT 'Detailed'"},
-            "chat_history": {"quote": "TEXT", "page": "INTEGER"},
-            "quizzes": {"finished_at": "TEXT", "draft": "TEXT"},
+            "summaries": {"format": "TEXT NOT NULL DEFAULT 'Detailed'", "set_id": bundle},
+            "chat_history": {
+                "quote": "TEXT",
+                "page": "INTEGER",
+                "set_id": bundle,
+                "citation_id": "INTEGER REFERENCES materials(id) ON DELETE CASCADE",
+            },
+            "quizzes": {
+                "finished_at": "TEXT",
+                "draft": "TEXT",
+                "set_id": bundle,
+                "kind": "TEXT DEFAULT 'quiz'",
+                "origin": "INTEGER REFERENCES quizzes(id) ON DELETE CASCADE",
+                "origin_position": "INTEGER",
+            },
             "materials": {"last_opened": "TEXT"},
             "flashcards": {
                 "interval_days": "INTEGER DEFAULT 0",
@@ -236,6 +267,22 @@ def upgrade_workspace():
             correct INTEGER,
             answered INTEGER
         )""")
+        # A single sequence disambiguates attempts in the same second across quizzes and sessions.
+        conn.execute("""CREATE TABLE IF NOT EXISTS attempt_order (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            quiz_id INTEGER UNIQUE REFERENCES quizzes(id) ON DELETE CASCADE,
+            step_id INTEGER UNIQUE REFERENCES run_steps(id) ON DELETE CASCADE
+        )""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS order_quiz AFTER UPDATE OF completed ON quizzes
+            WHEN NEW.completed=1 AND OLD.completed=0
+            BEGIN INSERT INTO attempt_order(quiz_id) VALUES(NEW.id); END""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS order_step AFTER UPDATE OF answered ON run_steps
+            WHEN NEW.correct IS NOT NULL AND OLD.answered IS NULL
+            BEGIN INSERT INTO attempt_order(step_id) VALUES(NEW.id); END""")
+        conn.execute("CREATE INDEX IF NOT EXISTS member_material ON source_members(material_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS runs_by_course ON study_runs(course_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS summary_history ON summaries(material_id, set_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS chat_by_material ON chat_history(material_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS run_order ON run_steps(run_id,id)")
         conn.execute("CREATE INDEX IF NOT EXISTS course_materials ON materials(course_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS material_quizzes ON quizzes(material_id)")

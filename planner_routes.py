@@ -13,6 +13,7 @@ from flask import (
     url_for,
 )
 
+from availability import WEEKDAYS, limits_for, rebalance, week_view
 from database import get_db_connection
 from learning import insights, prioritize
 from security import check_csrf as check_planner_csrf
@@ -224,6 +225,7 @@ def planner_home():
         # ==================================
 
         if request.method == "POST":
+            conn.execute("BEGIN IMMEDIATE")
             course_id = request.form.get("course_id", type=int)
 
             exam_date_text = request.form.get("exam_date", "")
@@ -324,6 +326,9 @@ def planner_home():
                         (plan_id, task["title"], task["study_date"], task["duration"]),
                     )
 
+                limits = limits_for(conn, user_id)
+                if limits:
+                    compressed = rebalance(conn, user_id, limits, new_plan=plan_id) or compressed
                 conn.commit()
 
                 flash("Your topic-based study plan is ready!", "success")
@@ -453,8 +458,12 @@ def planner_home():
         if selected_plan:
             days_left = max(0, (date.fromisoformat(selected_plan["exam_date"]) - date.today()).days)
 
+        limits = limits_for(conn, user_id)
         return render_template(
             "study_planner.html",
+            limits=limits,
+            weekdays=WEEKDAYS,
+            week=week_view(conn, user_id, limits) if limits else [],
             name=session["user_name"],
             courses=courses,
             plans=plans,
@@ -580,4 +589,40 @@ def delete_plan(plan_id):
 
     flash("Study plan deleted successfully.", "success")
 
+    return redirect(url_for("planner.planner_home"))
+
+
+@planner_bp.post("/study-planner/availability")
+def save_availability():
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+    check_planner_csrf()
+    uid = session["user_id"]
+    conn = get_db_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if request.form.get("disable"):
+            conn.execute("DELETE FROM weekly_limits WHERE user_id=?", (uid,))
+            flash("Shared limits removed. Your scheduled dates are unchanged.", "success")
+        else:
+            limits = [request.form.get(f"day_{i}", type=int) for i in range(7)]
+            if any(val is None or not 0 <= val <= 720 for val in limits):
+                abort(400)
+            if not any(limits):
+                raise ValueError("Choose at least one study day.")
+            rebalance(conn, uid, limits)
+            conn.executemany(
+                """INSERT INTO weekly_limits(user_id,weekday,minutes) VALUES(?,?,?)
+                ON CONFLICT(user_id,weekday) DO UPDATE SET minutes=excluded.minutes""",
+                [(uid, i, val) for i, val in enumerate(limits)],
+            )
+            flash(
+                "Availability saved. Unfinished work was balanced across upcoming exams.", "success"
+            )
+        conn.commit()
+    except ValueError as error:
+        conn.rollback()
+        flash(str(error), "error")
+    finally:
+        conn.close()
     return redirect(url_for("planner.planner_home"))

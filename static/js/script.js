@@ -33,6 +33,13 @@ document.querySelectorAll('[data-epoch]').forEach(el => {
 const draft = $('[data-draft]');
 let pending = Promise.resolve();
 if (draft) {
+  document.querySelector('[data-exit]')?.addEventListener('click', async event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.currentTarget.href;
+    event.preventDefault();
+    await pending;
+    location.assign(target);
+  });
   draft.addEventListener('change', () => {
     const body = new FormData(draft);
     $('#saving').textContent = 'Saving…';
@@ -80,10 +87,10 @@ document.addEventListener('submit', async event => {
     }
     return;
   }
-  const file = $('input[type=file]', form)?.files[0];
-  if (file && file.size > 10 * 1024 * 1024) {
+  const files = Array.from($('input[type=file]', form)?.files || []);
+  if (files.length > 5 || files.some(file => file.size > 10 * 1024 * 1024)) {
     event.preventDefault();
-    alert('Choose a PDF under 10 MB.');
+    alert('Choose up to five PDFs, each under 10 MB.');
     return;
   }
   if (form.method === 'post' && event.submitter) {
@@ -145,3 +152,39 @@ if (timer) {
   refresh();
   setInterval(refresh, 500);
 }
+
+document.querySelectorAll('[data-sources]').forEach(panel => {
+  const select = panel.closest('form').querySelector('select[name=material_id]');
+  const choices = Array.from(panel.querySelectorAll('input'));
+  function syncSources() {
+    const primary = select?.selectedOptions[0];
+    let total = 0;
+    for (const box of choices) {
+      const exclude = primary && (box.value === primary.value || box.dataset.course !== primary.dataset.course);
+      box.parentElement.hidden = !!exclude;
+      if (exclude) box.checked = false;
+      else total++;
+    }
+    const count = choices.filter(box => box.checked).length;
+    panel.hidden = !total;
+    for (const box of choices) {
+      box.disabled = box.parentElement.hidden || (count >= 4 && !box.checked);
+    }
+    panel.querySelector('summary').textContent = count ? (count + 1) + ' materials selected' : 'Include other materials';
+  }
+  select?.addEventListener('change', syncSources);
+  panel.addEventListener('change', syncSources);
+  syncSources();
+});
+
+document.addEventListener('keydown', event => {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat ||
+      !/^[1-4]$/.test(event.key) || event.target.matches('textarea,select,[contenteditable=true],input:not([type=radio])')) return;
+  const choices = document.querySelectorAll('[data-step=question] input[type=radio]');
+  const choice = choices[Number(event.key) - 1];
+  if (choice) {
+    event.preventDefault();
+    choice.focus();
+    choice.click();
+  }
+});
