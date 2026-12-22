@@ -84,6 +84,14 @@ def report(section):
             data["courses"] = [c for c in data["courses"] if c["id"] == cid]
             if not data["courses"]:
                 abort(404)
+        if section == "exams":
+            data["courses"].sort(
+                key=lambda c: c["exam"]["exam_date"] if c["exam"] else "9999-12-31"
+            )
+        elif section == "mistakes":
+            data["courses"].sort(
+                key=lambda c: (len(c["pending"]), len(c["rechecks"])), reverse=True
+            )
         data["past"] = rows(
             conn,
             """SELECT r.*, c.name, count(s.id) AS total,

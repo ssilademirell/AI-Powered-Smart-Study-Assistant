@@ -93,6 +93,20 @@ class StudyFlowTests(unittest.TestCase):
         self.post(first, step_id=1, value="done")
         self.assertIn("unit800 unit801", self.html(start()))
 
+    def test_course_order_matches_the_report(self):
+        self.make_plan()
+        self.execute("INSERT INTO courses(user_id,name,code) VALUES(1,'Networks','N')")
+        self.execute(
+            "INSERT INTO study_plans(course_id,exam_date,daily_minutes) VALUES(3,?,30)",
+            ((date.today() + timedelta(days=2)).isoformat(),),
+        )
+        self.conn.commit()
+        exams = self.html("/exams")
+        self.assertLess(exams.index("Networks"), exams.index("Databases"))
+        mistakes = self.html("/mistakes")
+        self.assertLess(mistakes.index("Databases"), mistakes.index("Networks"))
+        self.assertNotIn("67% → 67%", exams)
+
     def make_plan(self):
         self.post("/study-tracker", action="add", course_id=1, title="Transactions")
         self.post(

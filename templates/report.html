@@ -73,11 +73,11 @@
         {% if c.bank %}
           <p>Latest answer correct on <strong>{{ c.current }}/{{ c.bank|length }}</strong> questions · {{ c.rechecks|length }} follow-up checks due.</p>
           <h3>{{ 'Topics to revisit' if section=='exams' else 'Topic accuracy' }}</h3>
-          <small>First answers → latest answers. Topic ratings need three questions.</small>
+          <small>Topic ratings need three questions. Arrows show changes since the first attempt.</small>
           {% for t in c.stats if section!='exams' or t.open or t.due or t.status=='Needs review' %}
             <div class="row">
               <div class="grow">{{ t.name }} <small>· {{ t.current }}/{{ t.total }} correct now{{ " · Check again" if t.due }}</small></div>
-              <span class="tag {{ 'warn' if t.open }}">{{ t.status }}</span><strong>{{ t.accuracy }}% → {{ t.now }}%</strong>
+              <span class="tag {{ 'warn' if t.open }}">{{ t.status }}</span><strong>{% if t.accuracy != t.now %}{{ t.accuracy }}% → {% endif %}{{ t.now }}%</strong>
             </div>
         {% else %}<p>No priority topics right now.</p>{% endfor %}
         {% if section=="exams" %}
