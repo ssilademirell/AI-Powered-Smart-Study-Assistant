@@ -279,6 +279,10 @@ def upgrade_workspace():
         conn.execute("""CREATE TRIGGER IF NOT EXISTS order_step AFTER UPDATE OF answered ON run_steps
             WHEN NEW.correct IS NOT NULL AND OLD.answered IS NULL
             BEGIN INSERT INTO attempt_order(step_id) VALUES(NEW.id); END""")
+        conn.execute("CREATE INDEX IF NOT EXISTS member_material ON source_members(material_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS runs_by_course ON study_runs(course_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS summary_history ON summaries(material_id, set_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS chat_by_material ON chat_history(material_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS run_order ON run_steps(run_id,id)")
         conn.execute("CREATE INDEX IF NOT EXISTS course_materials ON materials(course_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS material_quizzes ON quizzes(material_id)")

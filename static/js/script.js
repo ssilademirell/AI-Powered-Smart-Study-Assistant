@@ -33,6 +33,13 @@ document.querySelectorAll('[data-epoch]').forEach(el => {
 const draft = $('[data-draft]');
 let pending = Promise.resolve();
 if (draft) {
+  document.querySelector('[data-exit]')?.addEventListener('click', async event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.currentTarget.href;
+    event.preventDefault();
+    await pending;
+    location.assign(target);
+  });
   draft.addEventListener('change', () => {
     const body = new FormData(draft);
     $('#saving').textContent = 'Saving…';

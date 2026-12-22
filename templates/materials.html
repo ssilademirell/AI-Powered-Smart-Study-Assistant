@@ -9,17 +9,29 @@
   <h2>{{ course.focus }}</h2>
   <p>{{ course.reason }}</p>
   {{ session_picker(course) }}
+  {% if course.level %}
+    <div class="entry between">
+      <div class="grow">
+        <h3>Optional level check · {{ (course.level.score ~ '/5') if course.level.completed else 'In progress' }}</h3>
+        <small>{{ course.level.sources }} · {{ course.level.language }}</small>
+      </div>
+      <a class="btn soft" href="/quizzes/{{ course.level.id }}{{ '/result' if course.level.completed }}">{{ 'View results' if course.level.completed else 'Resume level check' }}</a>
+    </div>
+    <details><summary>Start a new level check</summary>
+  {% endif %}
   <form class="entry between" method="post" action="/quizzes">
     {{ token() }}
     <input type="hidden" name="kind" value="diagnostic">
     {% for m in course.materials[:5] %}
       <input type="hidden" name="{{ 'material_id' if loop.first else 'extra_id' }}" value="{{ m.id }}">
     {% endfor %}
-    <div class="grow"><h3>Optional level check</h3>
-      <small>5 questions · {{ course.materials[:5]|length }} recent material{{ 's' if course.materials|length>1 }}. Get a suggested difficulty, or start studying above.</small>
+    <div class="grow">{% if not course.level %}<h3>Optional level check</h3>{% endif %}
+      <small>5 questions · {{ course.materials[:5]|length }} recent source{{ 's' if course.materials|length>1 }} · Get a suggested difficulty.</small>
     </div>
     <div class="line end">{{ language() }}<button class="soft">Check my level</button></div>
-  </form></section>{% endif %}
+  </form>
+  {% if course.level %}</details>{% endif %}
+  </section>{% endif %}
 <details class="panel" id="add" {{ 'open' if not course.materials }}>
   <summary>Add a material</summary>
   <div class="columns equal">
@@ -69,7 +81,7 @@
         </div>
         <form method="post"
               action="/materials/delete/{{ m.id }}"
-              data-confirm="Delete this material and its saved study data?">
+              data-confirm="Delete this material and its saved study data, including results that combine it with other sources?">
           {{ token() }}<button class="text danger">Delete</button>
         </form>
       </div>

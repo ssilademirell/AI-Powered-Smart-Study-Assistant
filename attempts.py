@@ -65,7 +65,20 @@ def question_bank(conn, course_id, titles):
         qid = quiz["id"]
         missed = []
         if not quiz["parent"] and not quiz["origin"]:
-            trend.append(quiz)
+            trend.append(
+                {
+                    k: quiz[k]
+                    for k in (
+                        "id",
+                        "filename",
+                        "score",
+                        "question_count",
+                        "finished_at",
+                        "created_at",
+                        "kind",
+                    )
+                }
+            )
         for item in build_quiz_results(quiz):
             if item["correct"] < 0 or len(set(item["options"])) < 2 or not item["question"]:
                 continue
@@ -85,6 +98,7 @@ def question_bank(conn, course_id, titles):
                 filename = item["source_name"] or quiz["filename"]
                 item.update(
                     qid=qid,
+                    diagnostic=quiz["kind"] == "diagnostic",
                     course_id=course_id,
                     mid=item["source_id"] or quiz["material_id"],
                     filename=filename,

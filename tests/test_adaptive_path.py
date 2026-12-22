@@ -71,11 +71,15 @@ class StudyPathTests(unittest.TestCase):
             self.assertTrue(g.call_args.kwargs["diagnostic"])
             self.assertIn("return to your course", self.html(res.location))
             self.post(res.location + "/draft", question_0=0)
+            self.assertIn("Resume level check", self.html("/courses/1/materials"))
+            self.assertIn("Start focus session", self.html("/courses/1/materials"))
             self.assertEqual(len(overview(self.conn, 1)["focus"]["bank"]), 3)
             self.post(res.location, **{f"question_{i}": 0 for i in range(5)})
             self.assertIn(
                 "Suggested starting difficulty · Hard", self.html(res.location + "/result")
             )
+            self.assertIn("View results", self.html("/courses/1/materials"))
+            self.assertNotIn("Resume level check", self.html("/courses/1/materials"))
             self.post("/quizzes", material_id=1, difficulty="Easy")
             self.assertEqual(g.call_args.args[2], "Easy")
             self.assertFalse(g.call_args.kwargs.get("diagnostic"))
@@ -94,6 +98,7 @@ class StudyPathTests(unittest.TestCase):
             self.assertEqual(first.kwargs["focus_topics"], ["Transactions"])
             self.assertEqual(second.args[2], "Medium")
             self.assertIn("Week 2", self.html("/quizzes"))
+            self.assertIn("Week 2", self.html(res.location))
             self.assertEqual(res.status_code, 302)
         self.assertEqual(difficulty_for([dict(current=True)] * 3), "Hard")
 
@@ -277,3 +282,57 @@ class StudyPathTests(unittest.TestCase):
         self.assertEqual(
             self.execute("SELECT completed FROM study_plan_tasks WHERE id=1").fetchone()[0], 1
         )
+
+    def test_optional_check_failure_does_not_block_focus(self):
+        with patch("app.generate_quiz", side_effect=RuntimeError("offline")):
+            result = self.post("/quizzes", material_id=1, kind="diagnostic")
+        self.assertIn("/courses/1/materials", result.location)
+        self.assertIn("Start focus session", self.html(result.location))
+        self.assertEqual(
+            self.execute("SELECT count(*) FROM quizzes WHERE kind='diagnostic'").fetchone()[0], 0
+        )
+        self.assertIn("/sessions/", self.post("/courses/1/sessions", minutes=5).location)
+
+    def test_sparse_source_uses_shared_diagnostic_as_a_starting_level(self):
+        mid = self.add_note()
+        with patch("app.generate_quiz", side_effect=self.generate) as g:
+            result = self.post("/quizzes", material_id=1, extra_id=mid, kind="diagnostic")
+            self.post(result.location, **{f"question_{i}": 0 for i in range(5)})
+            self.post("/quizzes", material_id=mid, difficulty="Adaptive")
+            self.assertEqual(g.call_args.args[2], "Hard")
+        self.post("/materials/delete/1")
+        self.assertEqual(
+            self.execute("SELECT count(*) FROM quizzes WHERE kind='diagnostic'").fetchone()[0], 0
+        )
+        self.assertEqual(
+            self.execute("SELECT count(*) FROM quizzes WHERE material_id=?", (mid,)).fetchone()[0],
+            1,
+        )
+        self.assertEqual(self.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_intervals_extend_after_success_and_reset_after_another_miss(self):
+        from datetime import datetime
+
+        from attempts import record_state
+
+        events = []
+        item = {}
+        for i, (right, interval) in enumerate(
+            [
+                (False, None),
+                (True, 1),
+                (True, 3),
+                (True, 7),
+                (True, 14),
+                (True, 30),
+                (False, None),
+                (True, 1),
+            ]
+        ):
+            stamp = datetime(2026, 1, i + 1, 12)
+            events.append(
+                dict(right=right, time=int(stamp.timestamp()), id=i, order=i, type="session")
+            )
+            record_state(item, events, stamp.date())
+            expected = (stamp.date() + timedelta(days=interval)).isoformat() if interval else None
+            self.assertEqual(item["next_review"], expected)

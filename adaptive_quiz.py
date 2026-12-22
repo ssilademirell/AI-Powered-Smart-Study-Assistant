@@ -25,11 +25,22 @@ def targets(course, sources, count, level, kind):
     for _ in range(count - len(sources)):
         mid = min(by_source, key=lambda k: allocation[k] / (weights[k] if adaptive else 1))
         allocation[mid] += 1
+    # A five-file check may only have one answer per source. Use that check's
+    # overall result as a starting point until each source has enough answers.
+    diagnostics = {}
+    for q in course["bank"]:
+        if q.get("diagnostic"):
+            diagnostics.setdefault(q["qid"], []).append(q)
     for material in sources:
         mid = material["id"]
         bank = by_source[mid]
         weak = Counter(q["topic"] for q in bank if not q["current"] or q["due"])
-        difficulty = difficulty_for(bank) if adaptive else level
+        basis = bank
+        if adaptive and len(bank) < 3:
+            previous = next((q for q in reversed(bank) if q.get("diagnostic")), None)
+            if previous:
+                basis = diagnostics[previous["qid"]]
+        difficulty = difficulty_for(basis) if adaptive else level
         focus = [title for title, _ in weak.most_common(3)] if adaptive else []
         if kind == "diagnostic":
             focus = [t["title"] for t in course["topics"]][:10]

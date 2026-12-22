@@ -464,6 +464,16 @@ def materials(course_id):
         (course_id, request.args.get("q", "").strip(), request.args.get("q", "").strip()),
     ).fetchall()
     course = insights(conn, dict(course))
+    level = conn.execute(
+        """SELECT q.id,q.score,q.language,q.completed,q.set_id,m.filename
+        FROM quizzes q JOIN materials m ON m.id=q.material_id
+        WHERE m.course_id=? AND q.kind='diagnostic' ORDER BY q.id DESC LIMIT 1""",
+        (course_id,),
+    ).fetchone()
+    if level:
+        course["level"] = dict(
+            level, sources=set_labels(conn, [level]).get(level["set_id"], level["filename"])
+        )
 
     conn.close()
 
@@ -630,7 +640,10 @@ def summary(material_id):
                 return redirect(url_for("summary", material_id=material_id))
 
             if len(content) > 100000:
-                flash("This document is too long for a single summary.", "error")
+                flash(
+                    "The selected materials exceed 100,000 characters. Try fewer sources or a shorter note.",
+                    "error",
+                )
 
                 return redirect(url_for("summary", material_id=material_id))
 
@@ -914,7 +927,10 @@ def assistant(material_id):
 
         content = combined_text(sources)
         if len(content) > 100000:
-            flash("This document is too long for AI processing.", "error")
+            flash(
+                "The selected materials exceed 100,000 characters. Try fewer sources or a shorter note.",
+                "error",
+            )
 
             return redirect(url_for("assistant", material_id=material_id))
 
@@ -1189,7 +1205,9 @@ def get_user_quiz(quiz_id, conn=None):
         return conn.execute(
             """
             SELECT quizzes.*,
-                   materials.filename, materials.course_id,
+                   coalesce((SELECT group_concat(m.filename,' · ') FROM source_members sm
+                        JOIN materials m ON m.id=sm.material_id WHERE sm.set_id=quizzes.set_id),
+                        materials.filename) AS filename, materials.course_id,
                    courses.name AS course_name,
                    previous_review.source_quiz_id AS review_of,
                    next_review.review_quiz_id AS focused_review_id

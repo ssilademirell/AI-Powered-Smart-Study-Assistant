@@ -61,7 +61,7 @@ def combined_text(sources):
 def find_passage(reply, sources, language):
     # Resolve the evidence by matching the text, never by trusting a model-supplied file ID.
     excerpt = reply.partition("EVIDENCE:")[2]
-    if excerpt:
+    if excerpt and reply.partition("EVIDENCE:")[0].strip() != "NO_EVIDENCE":
         for material in sources:
             quote, page = verify(excerpt, source_pages(material))
             if quote:
@@ -70,16 +70,16 @@ def find_passage(reply, sources, language):
 
 
 def set_labels(conn, records):
+    """Look up all history labels in bounded batches, without reading PDF bytes."""
+    ids = list({r["set_id"] for r in records if r["set_id"]})
     labels = {}
-    for record in records:
-        sid = record["set_id"]
-        if sid and sid not in labels:
-            labels[sid] = " · ".join(
-                r[0]
-                for r in conn.execute(
-                    """SELECT m.filename FROM materials m
-                JOIN source_members s ON m.id=s.material_id WHERE s.set_id=? ORDER BY m.id""",
-                    (sid,),
-                )
-            )
-    return labels
+    for start in range(0, len(ids), 500):
+        batch = ids[start : start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        for sid, name in conn.execute(
+            f"""SELECT s.set_id,m.filename FROM source_members s JOIN materials m
+            ON m.id=s.material_id WHERE s.set_id IN ({placeholders}) ORDER BY s.set_id,m.id""",
+            batch,
+        ):
+            labels.setdefault(sid, []).append(name)
+    return {sid: " · ".join(names) for sid, names in labels.items()}

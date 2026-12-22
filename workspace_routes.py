@@ -22,6 +22,7 @@ from database import get_db_connection
 from learning import insights, overview, prioritize, rows
 from quiz_logic import build_quiz_results
 from security import check_csrf
+from source_sets import set_labels
 from study_runs import finish, load_run, start_run, submit_step
 from study_sources import highlighted_copy, revision_pdf, source_pages, verify
 
@@ -175,7 +176,14 @@ def download(sid):
         if not summary:
             abort(404)
         return send_file(
-            revision_pdf(summary),
+            revision_pdf(
+                dict(
+                    summary,
+                    filename=set_labels(conn, [summary]).get(
+                        summary["set_id"], summary["filename"]
+                    ),
+                )
+            ),
             mimetype="application/pdf",
             as_attachment=True,
             download_name=f"revision-{sid}.pdf",

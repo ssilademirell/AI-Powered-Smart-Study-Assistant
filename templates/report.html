@@ -83,7 +83,7 @@
             <p>Last two quiz scores · {{ prior_pct }}% → {{ latest_pct }}%.
             {% if c.pending %}Revisit {{ c.pending[0].topic }} next.{% endif %}</p>
           {% endif %}
-          {% for q in c.trend[:6] %}<a class="row" href="/quizzes/{{ q.id }}/result"><div class="grow">{{ q.filename }}<br><small>{{ 'Completed ' ~ q.finished_at[:10] if q.finished_at else 'Created ' ~ q.created_at[:10] }}</small></div><div class="mini">{{ meter(100*q.score/q.question_count if q.question_count else 0,'Score') }}</div>{{ q.score }}/{{ q.question_count }} →</a>{% endfor %}
+          {% for q in c.trend[:6] %}<a class="row" href="/quizzes/{{ q.id }}/result"><div class="grow">{{ 'Level check · ' if q.kind=='diagnostic' }}{{ q.filename }}<br><small>{{ 'Completed ' ~ q.finished_at[:10] if q.finished_at else 'Created ' ~ q.created_at[:10] }}</small></div><div class="mini">{{ meter(100*q.score/q.question_count if q.question_count else 0,'Score') }}</div>{{ q.score }}/{{ q.question_count }} →</a>{% endfor %}
         {% endif %}
       {% else %}<p>Finish a quiz to unlock topic feedback and mock exams.</p><a href="/quizzes">Open quizzes →</a>{% endif %}
       <div class="line links"><a href="/mistakes?course_id={{ c.id }}">Review mistakes</a>{% if c.materials %}<a href="/materials/{{ c.materials[0].id }}/summary?format=Exam+revision">Make a revision sheet</a>{% endif %}</div>
