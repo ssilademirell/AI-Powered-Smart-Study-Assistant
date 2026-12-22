@@ -1,22 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Study summary{% endblock %}
 {% block content %}
+  {{ tool_bar(material,'summary') }}
   <section class="panel">
-    <div class="eyebrow">{{ material.course_name }}</div>
     <h2>{{ material.filename }}</h2>
     <form class="line end" method="post">
       {{ token() }}
-      <label class="grow">Format<select name="format">{% for style in formats %}<option {{ 'selected' if request.args.format==style }}>{{ style }}</option>{% endfor %}</select></label>
+      <label class="grow">Format
+        <select name="format">
+          {% for style in ['Quick','Detailed','Exam revision'] %}<option {{ 'selected' if request.args.format==style }}>{{ style }}</option>{% endfor %}
+          <optgroup label="More formats">
+            {% for style in formats if style not in ['Quick','Detailed','Exam revision'] %}<option {{ 'selected' if request.args.format==style }}>{{ style }}</option>{% endfor %}
+          </optgroup>
+        </select>
+      </label>
       {{ language() }}<button>Get summary</button>
       {% if summaries %}<label class="line"><input type="checkbox"
                                                    name="refresh"
                                                    value="yes">Generate fresh</label>{% endif %}
       {% include "_sources.html" %}
     </form>
-    <p>Existing summaries are reused by source selection, language and format. Choose Exam revision for a compact printable sheet.</p>
-    <div class="line"><a href="/assistant/{{ material.id }}">Ask a question</a><a href="/quizzes?material_id={{ material.id }}">Quiz me</a><a href="/materials/view/{{ material.id }}"
-                                                                                                                                              target="_blank"
-                                                                                                                                              rel="noopener">Open source ↗</a></div>
+    <a href="/materials/view/{{ material.id }}" target="_blank" rel="noopener">Open source ↗</a>
   </section>
   {% for s in summaries %}
     <section class="panel" id="summary-{{ s.id }}">

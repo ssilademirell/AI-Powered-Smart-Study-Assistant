@@ -1,125 +1,139 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
-{% block toolbar %}<a class="btn soft add"
-                      aria-label="{{ 'Add material' if focus else 'Add course' }}"
-                      href="{{ '/courses/' ~ focus.id ~ '/materials#add' if focus else '/courses' }}">{{ icon("plus") }}<span>{{ 'Add material' if focus else 'Add course' }}</span></a>{% endblock %}
+{% block toolbar %}
+  {% if courses %}<button class="btn add" data-open="addSource" aria-label="Add material">{{ icon("plus") }}<span>Add material</span></button>{% endif %}
+{% endblock %}
 {% block content %}
   <div class="between intro">
-    <h2>Welcome back, {{ session.user_name.split()[0] }}.</h2>
+    <h2>Welcome{{ ' back' if recent }}, {{ session.user_name.split()[0] }}.</h2>
     <span class="line muted">{{ icon("calendar") }} {{ today.strftime("%A, %d %B") }}</span>
   </div>
-  {% if workload %}
-    <div class="notice between">
-      <span>{{ workload.done }} / {{ workload.used }} planned minutes complete · {{ workload.limit ~ ' min available today' if workload.limit else 'Day off' }}
-        {% if overdue %} · {{ overdue }} overdue{% endif %}</span>
-      <a href="/study-planner#availability">{{ 'Replan missed tasks' if overdue else 'View week' }} →</a>
-    </div>
+  {% if courses %}
+    <dialog id="addSource" aria-labelledby="addTitle">
+      <div class="between"><h2 id="addTitle">Add a material</h2><button class="ghost" data-close aria-label="Close">{{ icon('close') }}</button></div>
+      <label>Course
+        <select data-upload-course>
+          {% for c in courses %}<option value="{{ c.id }}" {{ 'selected' if focus and c.id==focus.id }}>{{ c.name }}</option>{% endfor %}
+        </select>
+      </label>
+      {% with course=focus or courses[0] %}{% include '_upload.html' %}{% endwith %}
+      <a href="/courses#add">Create a course →</a>
+    </dialog>
   {% endif %}
-  {% for r in active %}
-    <div class="notice between"><span>{{ r.name }} · {{ 'Mock exam' if r.mode=='exam' else 'Card review' if r.mode=='cards' else 'Focus session' }}</span><a href="/sessions/{{ r.id }}">Resume →</a></div>
-  {% endfor %}
-  <div class="columns">
+  {% set resumes = active + unfinished %}
+  {% if resumes %}
+    <section class="resume-list">
+      {% for r in resumes %}
+        {% if loop.index==2 %}<details><summary>{{ resumes|length-1 }} more in progress</summary>{% endif %}
+        <div class="notice between">
+          <span class="grow">{{ r.name }} · {{ ('Mock exam' if r.mode=='exam' else 'Card review' if r.mode=='cards' else 'Focus session') if r.mode else ('New scenario' if r.kind=='variant' else 'Quiz') ~ ' · ' ~ r.filename }}</span>
+          <a href="{{ '/sessions/' if r.mode else '/quizzes/' }}{{ r.id }}">Resume →</a>
+        </div>
+        {% if loop.last and not loop.first %}</details>{% endif %}
+      {% endfor %}
+    </section>
+  {% endif %}
+  <div class="home-layout {{ 'getting-started' if not recent and not next_task and not upcoming }}">
     <section class="panel feature">
       <div class="eyebrow">{{ icon("focus") }} Today’s focus</div>
       {% if focus and focus.materials %}
         <h2>{{ focus.focus }}</h2>
-        <p>{{ focus.name }} · {{ focus.reason }}</p>
+        <p><a href="/courses/{{ focus.id }}/materials">{{ focus.name }}</a> · {{ focus.reason }}</p>
         {{ session_picker(focus) }}
+      {% elif focus and focus.tasks %}
+        <h2>{{ focus.tasks[0].title }}</h2>
+        <p>{{ focus.name }} · {{ focus.tasks[0].duration }} min</p>
+        <a class="btn" href="/study-planner?plan_id={{ focus.tasks[0].plan_id }}">Open plan {{ icon("arrow") }}</a>
+      {% elif courses %}
+        <h2>Add your first study material</h2>
+        <p>Use a PDF or a written note to start a short study session.</p>
+        <button data-open="addSource">Add material {{ icon("arrow") }}</button>
       {% else %}
         <h2>What are you studying?</h2>
-        <p>Add a PDF or written note to get your first study session.</p>
-        <a class="btn"
-           href="{{ '/courses/' ~ courses[0].id ~ '/materials#add' if courses else '/courses' }}">{{ 'Add material' if courses else 'Create your first course' }} {{ icon("arrow") }}</a>
+        <p>Create a course, add your notes and choose how much time you have.</p>
+        <a class="btn" href="/courses#add">Create your first course {{ icon("arrow") }}</a>
       {% endif %}
     </section>
-    <section class="panel exam">
-      <div class="eyebrow">{{ icon("calendar") }} Upcoming exam</div>
-      {% if upcoming %}
-        {% set c = upcoming[0] %}{% set e = c.exam %}
-        <div class="count">{{ e.days }} <span>{{ 'days left' if e.days!=1 else 'day left' }}</span></div>
-        <h3>{{ c.name }}</h3>
-        <p>{{ e.exam_date }} · {{ e.done }} of {{ e.total }} tasks done</p>
-        {{ meter(e.done*100/e.total if e.total else 0,'Study plan completion') }}
-        <a href="/exams?course_id={{ c.id }}">Open exam prep →</a>
-{% else %}<h3>No upcoming exams</h3><p>Use your course topics to plan the days before your next exam.</p><a href="/study-planner">Plan an exam →</a>{% endif %}
-  </section>
-  <section class="panel">
-    <div class="between">
-      <h2>Review queue</h2>
-      <a href="/mistakes">Notebook →</a>
-    </div>
-    {% if next_miss %}
-      <div class="row">
-        <i class="tile amber">{{ icon("bookmark") }}</i>
-        <div class="grow">
-          <h3>{{ pending|length }} missed question{{ 's' if pending|length!=1 }} to revisit</h3>
-          <small>{{ next_miss.topic }} · {{ 'Missed again' if next_miss.reopened else 'Latest mistake' }}</small>
+    {% if recent or next_task or upcoming %}
+      <section class="panel agenda">
+        <div class="between">
+          <h2>Study plan</h2>
+          <a href="/study-planner{{ '#availability' if workload }}">{{ 'View week' if workload else 'Planner' }} →</a>
         </div>
-      {% if not latest %}
-        <form method="post" action="/courses/{{ next_miss.course_id }}/sessions">{{ token() }}
-          <input type="hidden" name="mode" value="retry">
-          <input type="hidden" name="qid" value="{{ next_miss.qid }}"><input type="hidden" name="pos" value="{{ next_miss.idx }}">
-          <button class="text">Review My Mistakes</button>
-        </form>
-      {% elif review_id %}<a href="/quizzes/{{ review_id }}">Continue Review</a>{% else %}<form method="post" action="/quizzes/{{ latest }}/review">{{ token() }}<button class="text">Review My Mistakes</button></form>{% endif %}</div>
+        {% if workload %}<p class="workload">{{ workload.done }} / {{ workload.used }} planned minutes complete · {{ workload.limit ~ ' min available' if workload.limit else 'Day off' }}</p>{% endif %}
+        {% if upcoming %}
+          {% set c=upcoming[0] %}{% set e=c.exam %}
+          <a class="agenda-exam" href="/exams?course_id={{ c.id }}">
+            <span class="exam-date"><b>{{ e.days }}</b>{{ 'days left' if e.days!=1 else 'day left' }}</span>
+            <div class="grow">
+              <h3>{{ c.name }}</h3>
+              <small>{{ e.exam_date }} · {{ e.done }}/{{ e.total }} tasks</small>
+              {{ meter(e.done*100/e.total if e.total else 0,'Study plan completion') }}
+            </div>
+            {{ icon("arrow") }}
+          </a>
+        {% endif %}
+        {% if next_task %}
+          <div class="next-task">
+            <small>Next Study Task</small>
+            <div class="between">
+              <div class="grow">
+                <h3>{{ next_task.title }}</h3>
+                <small>{{ next_task.course_name }} · {{ next_task.study_date }} · {{ next_task.duration }} min</small>
+              </div>
+              <form method="post" action="/study-planner/tasks/{{ next_task.id }}/toggle">
+                {{ token() }}<input type="hidden" name="completed" value="1"><input type="hidden" name="return_to" value="dashboard">
+                <button class="soft" title="Mark this task complete">{{ icon('check') }} Done</button>
+              </form>
+            </div>
+            <div class="between">
+              <a href="/study-planner?plan_id={{ next_task.plan_id }}">Open Study Plan</a>
+              {% if overdue %}<a class="tag warn" href="/study-planner?plan_id={{ next_task.plan_id }}">{{ overdue }} overdue · Replan</a>{% endif %}
+            </div>
+          </div>
+        {% elif upcoming %}
+          <h3>Next Study Task</h3><p>No pending study tasks.</p><a href="/study-planner">Open Study Planner</a>
+        {% else %}
+          <h3>Plan around an exam</h3><p>Choose an exam date to fit your remaining topics into your week.</p><a class="btn soft" href="/study-planner">Plan an exam {{ icon('arrow') }}</a>
+        {% endif %}
+      </section>
     {% endif %}
-    {% for c in courses if c.cards %}
-      <div class="row">
-        <i class="tile">{{ icon("cards") }}</i>
-        <div class="grow">
-          <h3>{{ c.cards|length }} flashcard{{ 's' if c.cards|length!=1 }} due</h3>
-          <small>{{ c.name }}</small>
-        </div>
-        <form method="post" action="/courses/{{ c.id }}/sessions">
-          {{ token() }}<input type="hidden"
-                              name="mode"
-                              value="cards"><button class="text">Review cards →</button>
-        </form>
-      </div>
-    {% endfor %}
-    {% for c in courses if c.rechecks %}
-      <div class="row">
-        <i class="tile">{{ icon("clock") }}</i>
-        <div class="grow"><h3>{{ c.rechecks|length }} follow-up due</h3><small>{{ c.name }}</small></div>
-        <form method="post" action="/courses/{{ c.id }}/sessions">
-          {{ token() }}<input type="hidden" name="mode" value="retry"><input type="hidden" name="due" value="1"><button class="text">Check recall →</button>
-        </form>
-      </div>
-    {% endfor %}
-    {% if not due_cards and not pending and not followups %}<p>No reviews due. Complete a quiz to identify topics to revisit.</p><a href="/quizzes">Open quizzes →</a>{% endif %}
-  </section>
-  <section class="panel">
-    <div class="between">
-      <h2>Next Study Task</h2>
-      {{ icon("clock") }}
-    </div>
-    {% if next_task %}<h3>{{ next_task.title }}</h3><p>{{ next_task.course_name }} · {{ next_task.study_date }} · {{ next_task.duration }} min</p>
-      {% if overdue %}<p class="tag warn">{{ overdue }} overdue · Replan in the planner</p>{% endif %}
-      <a href="/study-planner?plan_id={{ next_task.plan_id }}">Open Study Plan</a>
-{% else %}<p>No pending study tasks.</p><a href="/study-planner">Open Study Planner</a>{% endif %}
-  </section>
-  <section class="panel">
-    <div class="between">
-      <h2>Quiz accuracy</h2>
-      <a href="/progress">View progress →</a>
-    </div>
-    {% for c in courses if c.bank %}
-      <a class="row" href="/progress?course_id={{ c.id }}">
-        <div class="grow">
-          <h3>{{ c.name }}</h3>
-          <small>{{ c.correct }} of {{ c.bank|length }} correct · First attempts</small>
-        </div>
-        <div class="mini">{{ meter(c.accuracy,'Quiz accuracy') }}</div>
-        <strong>{{ c.accuracy }}%</strong></a>
-{% else %}<p>Your first quiz score will appear here. Reviews are tracked separately.</p>{% endfor %}
-  </section>
-  <section class="panel">
-    <h2>Continue studying</h2>
-  {% for m in recent[:3] %}<a class="row"
-                              href="/materials/view/{{ m.id }}"
-                              target="_blank"
-                              rel="noopener"><i class="tile blue">{{ icon("text") }}</i><div class="grow"><h3>{{ m.filename }}</h3><small>{{ m.course_name }} · {{ 'PDF' if m.page_count else 'Note' }}</small></div>↗</a>
-{% else %}<p>Your recent materials will appear here.</p>{% endfor %}
-</section>
-</div>
+    {% if recent %}
+      <section class="panel recents">
+        <div class="between"><h2>Recent materials</h2><button class="text" data-open="finder">Find all {{ icon('search') }}</button></div>
+        {% for m in recent[:3] %}{{ source_row(m) }}{% endfor %}
+      </section>
+      <section class="panel queue">
+        <div class="between"><h2>Review queue</h2><a href="/progress">Progress →</a></div>
+        {% for c in courses if c.pending or c.rechecks or c.cards %}
+          <div class="review-block">
+            <h3>{{ c.name }}</h3>
+            {% if c.pending %}
+              <form class="queue-item" method="post" action="/courses/{{ c.id }}/sessions">
+                {{ token() }}<input type="hidden" name="mode" value="retry"><input type="hidden" name="scope" value="mistakes">
+                <span>{{ c.pending|length }} missed question{{ 's' if c.pending|length!=1 }} to revisit</span>
+                <button class="text">Review My Mistakes</button>
+              </form>
+              {% if c.review_id %}<a href="/quizzes/{{ c.review_id }}">Continue Review</a>{% endif %}
+            {% endif %}
+            {% if c.rechecks %}
+              <form class="queue-item" method="post" action="/courses/{{ c.id }}/sessions">
+                {{ token() }}<input type="hidden" name="mode" value="retry"><input type="hidden" name="due" value="1">
+                <span>{{ c.rechecks|length }} follow-up{{ 's' if c.rechecks|length!=1 }} due</span><button class="text">Check recall</button>
+              </form>
+            {% endif %}
+            {% if c.cards %}
+              <form class="queue-item" method="post" action="/courses/{{ c.id }}/sessions">
+                {{ token() }}<input type="hidden" name="mode" value="cards"><input type="hidden" name="count" value="30">
+                <span>{{ c.cards|length }} card{{ 's' if c.cards|length!=1 }} due</span><button class="text">Review cards{{ ' (30)' if c.cards|length>30 }}</button>
+              </form>
+            {% endif %}
+          </div>
+        {% else %}
+          <p>You’re caught up. Try a quiz on your latest material.</p><a href="/quizzes?material_id={{ recent[0].id }}">New quiz →</a>
+        {% endfor %}
+        <a class="queue-link" href="/mistakes">{{ icon("bookmark") }} Mistake notebook {{ icon("arrow") }}</a>
+      </section>
+    {% endif %}
+  </div>
 {% endblock %}

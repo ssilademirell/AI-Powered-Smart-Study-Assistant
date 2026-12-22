@@ -6,6 +6,7 @@
       <div class="eyebrow">{{ run.name }}</div>
       <h2>Session results</h2>
       <p>{{ run.answered }} of {{ run.total }} activities completed{% if run.questions %} · {{ run.score }}/{{ run.questions }} correct{% endif %}</p>
+      {% include "_recovery.html" %}
       {% if run.steps|selectattr("correct","equalto",0)|list %}
         <a href="/mistakes?course_id={{ run.course_id }}">Review missed questions →</a>
       {% elif run.questions and run.answered==run.total %}
@@ -59,8 +60,14 @@
         {% elif step.kind=="read" %}
           <div class="eyebrow">Read · {{ step.minutes }} min</div>
           <h2>{{ step.filename }}</h2>
-          <div class="reading">{{ step.reading }}</div>
-          {% if step.excerpt %}<p><a href="/materials/view/{{ step.material_id }}" target="_blank" rel="noopener">Read full material ↗</a></p>{% endif %}
+          {% if step.passage %}
+            <p>Review the passage behind your answer{{ ' · ' ~ step.topic if step.topic }}</p>
+            <div class="reading">{{ step.passage.before }} <mark>{{ step.passage.quote }}</mark> {{ step.passage.after }}</div>
+            <p><a href="/sources/quiz/{{ step.quiz_id }}/{{ step.position }}{{ '#page=' ~ step.page if step.page else '' }}" target="_blank" rel="noopener">Open source ↗</a></p>
+          {% else %}
+            <div class="reading">{{ step.reading }}</div>
+          {% endif %}
+          {% if step.excerpt and not step.passage %}<p><a href="/materials/view/{{ step.material_id }}" target="_blank" rel="noopener">Read full material ↗</a></p>{% endif %}
           <button name="value" value="done">Finish reading</button>
         {% else %}
           <div class="eyebrow">Planned task · {{ step.minutes }} min</div>

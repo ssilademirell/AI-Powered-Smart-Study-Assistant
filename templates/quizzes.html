@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Quizzes{% endblock %}
-{% block toolbar %}<a href="/mistakes">Mistake notebook</a>{% endblock %}
+
 {% block content %}
   {% if materials %}
+    {% set current = materials|selectattr('id','equalto',selected_material)|first %}
+    {{ tool_bar(current,'quiz') }}
     <section class="panel">
       <h2>New quiz</h2>
-      <form method="post" class="line end">
+      <form method="post" class="line end" data-quiz>
         {{ token() }}{{ material_select(materials,selected_material) }}
         <label>Questions<select name="question_count">{% for n in (5,10,15,20) %}<option>{{ n }}</option>{% endfor %}</select></label>
         <label>
@@ -20,7 +22,7 @@
         {% set other_sources = materials %}{% set dynamic = true %}
         {% include "_sources.html" %}
       </form>
-      <small>Adaptive uses your latest answers per material. It starts at Medium and gives more practice on missed topics.</small>
+      <small>Adaptive adjusts difficulty and prioritizes missed topics.</small>
     </section>
     <section class="panel">
       <div class="between">

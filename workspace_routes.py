@@ -19,12 +19,18 @@ from flask import (
 from ai_service import generate_quiz_batch
 from availability import limits_for, rebalance
 from database import get_db_connection
-from learning import insights, overview, prioritize, rows
+from learning import insights, overview, prioritize, review_progress, rows
 from quiz_logic import build_quiz_results
 from security import check_csrf
 from source_sets import set_labels
 from study_runs import finish, load_run, start_run, submit_step
-from study_sources import highlighted_copy, revision_pdf, source_pages, verify
+from study_sources import (
+    excerpt_around,
+    highlighted_copy,
+    revision_pdf,
+    source_pages,
+    verify,
+)
 
 workspace = Blueprint("workspace", __name__)
 
@@ -44,6 +50,29 @@ def own_course(conn, cid):
     if not course:
         abort(404)
     return insights(conn, dict(course))
+
+
+@workspace.get("/find-materials")
+def find_materials():
+    term = request.args.get("q", "").strip()[:120]
+    with closing(get_db_connection()) as conn:
+        conn.create_function(
+            "fold", 1, lambda text: (text or "").casefold().replace("i\u0307", "i")
+        )
+        matches = rows(
+            conn,
+            """SELECT m.id,m.filename,m.course_id,m.page_count,c.name AS course_name
+            FROM materials m JOIN courses c ON m.course_id=c.id
+            WHERE c.user_id=? AND (?='' OR instr(fold(m.filename),fold(?))
+                OR instr(fold(c.name),fold(?)) OR instr(fold(c.code),fold(?)))
+            ORDER BY coalesce(last_opened,uploaded_at) DESC,m.id DESC LIMIT 12""",
+            session["user_id"],
+            term,
+            term,
+            term,
+            term,
+        )
+    return render_template("_matches.html", matches=matches)
 
 
 @workspace.get("/<any(progress,mistakes,exams):section>")
@@ -82,6 +111,8 @@ def begin(cid):
         course = own_course(conn, cid)
         if mode == "retry" and request.form.get("due"):
             course["pending"] = []
+        if mode == "retry" and request.form.get("scope") == "mistakes":
+            course["rechecks"] = []
         if mode == "retry" and "qid" in request.form:
             key = (request.form.get("qid", type=int), request.form.get("pos", type=int))
             for group in ("pending", "rechecks"):
@@ -110,7 +141,14 @@ def run(rid):
                     conn, uid, run, request.form.get("step_id", type=int), request.form.get("value")
                 )
             return redirect(url_for("workspace.run", rid=rid))
-    return render_template("run.html", run=run, step=run["current"], quiet=not run["finished"])
+        recovery = None
+        if run["finished"] and run["score"]:
+            recovery = review_progress(
+                conn, run["course_id"], step_ids=[s["id"] for s in run["steps"] if s["correct"]]
+            )
+    return render_template(
+        "run.html", run=run, step=run["current"], quiet=not run["finished"], recovery=recovery
+    )
 
 
 @workspace.post("/study-planner/<int:pid>/reorganize")
@@ -304,12 +342,21 @@ def open_passage(message_id=None, qid=None, pos=None):
             item = items[pos]
             mid = item["source_id"] or quiz["material_id"]
         material = conn.execute(
-            """SELECT m.pdf_data FROM materials m JOIN courses c ON c.id=m.course_id
+            """SELECT m.pdf_data,m.filename,m.content,m.page_count FROM materials m JOIN courses c ON c.id=m.course_id
             WHERE m.id=? AND c.user_id=?""",
             (mid, session["user_id"]),
         ).fetchone()
         if not material or not item["quote"]:
             abort(404)
+        if request.args.get("context") == "1":
+            page = item["page"]
+            content = material["content"]
+            if page:
+                content = next((text for n, text in source_pages(material) if n == page), "")
+            passage = excerpt_around(content, item["quote"])
+            if not passage:
+                abort(404)
+            return dict(passage, filename=material["filename"], page=page)
         copy = highlighted_copy(material, item["page"], item["quote"])
     if copy is None:
         return redirect(

@@ -10,6 +10,20 @@ def normalize(text):
     return " ".join(text.split())
 
 
+def excerpt_around(content, quote):
+    """Return text around an exact match. The template escapes all three parts."""
+    before, match, after = normalize(content).partition(quote or "\0")
+    if not match:
+        return None
+    left = before.split()
+    right = after.split()
+    return {
+        "before": ("… " if len(left) > 52 else "") + " ".join(left[-52:]),
+        "quote": match,
+        "after": " ".join(right[:62]) + (" …" if len(right) > 62 else ""),
+    }
+
+
 def source_pages(material):
     if not material["page_count"]:
         return [(None, normalize(material["content"]))]

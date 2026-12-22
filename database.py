@@ -1,6 +1,8 @@
 import sqlite3
 from pathlib import Path
 
+from task_progress import link_existing_tasks
+
 DATABASE = Path(__file__).resolve().parent / "study.db"
 
 
@@ -228,6 +230,9 @@ def upgrade_workspace():
                 "origin": "INTEGER REFERENCES quizzes(id) ON DELETE CASCADE",
                 "origin_position": "INTEGER",
             },
+            "study_plan_tasks": {
+                "topic_id": "INTEGER REFERENCES study_topics(id) ON DELETE SET NULL"
+            },
             "materials": {"last_opened": "TEXT"},
             "flashcards": {
                 "interval_days": "INTEGER DEFAULT 0",
@@ -240,6 +245,8 @@ def upgrade_workspace():
             for column, definition in columns.items():
                 if column not in names:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                    if column == "topic_id":
+                        link_existing_tasks(conn)
                     if column == "due_at":
                         conn.execute("""UPDATE flashcards SET interval_days=7,
                             due_at=datetime('now','+7 days') WHERE mastered=1""")
@@ -283,6 +290,7 @@ def upgrade_workspace():
         conn.execute("CREATE INDEX IF NOT EXISTS runs_by_course ON study_runs(course_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS summary_history ON summaries(material_id, set_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS chat_by_material ON chat_history(material_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS tasks_by_topic ON study_plan_tasks(topic_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS run_order ON run_steps(run_id,id)")
         conn.execute("CREATE INDEX IF NOT EXISTS course_materials ON materials(course_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS material_quizzes ON quizzes(material_id)")

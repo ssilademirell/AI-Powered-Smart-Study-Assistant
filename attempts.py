@@ -76,6 +76,7 @@ def question_bank(conn, course_id, titles):
                         "finished_at",
                         "created_at",
                         "kind",
+                        "difficulty",
                     )
                 }
             )

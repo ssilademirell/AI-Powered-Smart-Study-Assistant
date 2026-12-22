@@ -9,62 +9,29 @@
   <h2>{{ course.focus }}</h2>
   <p>{{ course.reason }}</p>
   {{ session_picker(course) }}
-  {% if course.level %}
-    <div class="entry between">
-      <div class="grow">
-        <h3>Optional level check · {{ (course.level.score ~ '/5') if course.level.completed else 'In progress' }}</h3>
-        <small>{{ course.level.sources }} · {{ course.level.language }}</small>
-      </div>
-      <a class="btn soft" href="/quizzes/{{ course.level.id }}{{ '/result' if course.level.completed }}">{{ 'View results' if course.level.completed else 'Resume level check' }}</a>
-    </div>
-    <details><summary>Start a new level check</summary>
-  {% endif %}
-  <form class="entry between" method="post" action="/quizzes">
-    {{ token() }}
-    <input type="hidden" name="kind" value="diagnostic">
-    {% for m in course.materials[:5] %}
-      <input type="hidden" name="{{ 'material_id' if loop.first else 'extra_id' }}" value="{{ m.id }}">
-    {% endfor %}
-    <div class="grow">{% if not course.level %}<h3>Optional level check</h3>{% endif %}
-      <small>5 questions · {{ course.materials[:5]|length }} recent source{{ 's' if course.materials|length>1 }} · Get a suggested difficulty.</small>
-    </div>
-    <div class="line end">{{ language() }}<button class="soft">Check my level</button></div>
-  </form>
-  {% if course.level %}</details>{% endif %}
+  <div class="level">
+    {% if course.level %}
+      <a href="/quizzes/{{ course.level.id }}{{ '/result' if course.level.completed }}">{{ 'View results' if course.level.completed else 'Resume level check' }} →</a>
+    {% endif %}
+    <details>
+      <summary>{{ 'Start a new level check' if course.level else 'Optional level check' }}</summary>
+      <form method="post" action="/quizzes" class="line end">
+        {{ token() }}<input type="hidden" name="kind" value="diagnostic">
+        {% for m in course.materials[:5] %}
+          <input type="hidden" name="{{ 'material_id' if loop.first else 'extra_id' }}" value="{{ m.id }}">
+        {% endfor %}
+        <small class="grow">5 questions from {{ course.materials[:5]|length }} recent source{{ 's' if course.materials|length>1 }} to suggest a starting difficulty.</small>
+        {{ language() }}<button class="soft">Check my level</button>
+      </form>
+    </details>
+  </div>
   </section>{% endif %}
 <details class="panel" id="add" {{ 'open' if not course.materials }}>
   <summary>Add a material</summary>
-  <div class="columns equal">
-    <form id="pdfUploadForm"
-          action="{{ url_for('materials',course_id=course.id) }}"
-          method="post"
-          enctype="multipart/form-data"
-          class="stack">
-      {{ token() }}<label>PDF document<input name="pdf_file"
-                                             type="file" multiple
-                                             accept=".pdf,application/pdf"
-                                             required>
-      </label>
-      <small>Up to 5 PDFs with selectable text, 10 MB each. Topics and starter cards are extracted locally when possible.</small><button>Upload PDF</button>
-    </form>
-    <form id="textNoteForm"
-          class="stack"
-          action="{{ url_for('materials',course_id=course.id) }}"
-          method="post">
-      {{ token() }}<input type="hidden" name="material_type" value="text">
-      <label>
-        Note title<input name="note_title" maxlength="100" required>
-      </label>
-      <label>
-        Written note<textarea name="note_content"
-                              maxlength="100000"
-                              required
-                              rows="5"></textarea></label><button>Save note</button>
-    </form>
-  </div>
+  {% include '_upload.html' %}
 </details>
 <section class="panel">
-  <div class="between"><h2>Materials</h2><form method="get" class="line"><input type="search"
+  <div class="between"><h2>Materials</h2><form method="get" class="line material-search"><input type="search"
                                                                                 name="q"
                                                                                 placeholder="Search titles or content"
                                                                                 aria-label="Search materials"
@@ -85,7 +52,7 @@
           {{ token() }}<button class="text danger">Delete</button>
         </form>
       </div>
-      <p>{{ m.preview|truncate(175) }}</p>
+      <p class="short-preview">{{ m.preview|truncate(110) }}</p>
       <a href="/materials/view/{{ m.id }}"
          target="_blank"
          rel="noopener">{{ 'View Original PDF' if m.page_count else 'View Full Note' }}</a>

@@ -2,10 +2,12 @@
 {% block title %}AI assistant{% endblock %}
 {% block content %}
   {% if materials %}
+    {% if material %}{{ tool_bar(material,'assistant') }}{% endif %}
     <section class="panel">
-      <form class="line end" data-go="/assistant/">
+      {% if material %}<div class="between"><h2 class="grow">{{ material.filename }}</h2><button type="button" class="text" data-open="finder">Change material</button></div>
+      {% else %}<form class="line end" data-go="/assistant/">
         {{ material_select(materials,material.id if material else none) }}<button class="soft">Open chat</button>
-      </form>
+      </form>{% endif %}
       {% if material %}
         <div class="between links">
           <a href="/materials/view/{{ material.id }}"
@@ -14,18 +16,20 @@
         {% if messages %}<form method="post"
                                action="/assistant/{{ material.id }}/clear"
                                data-confirm="Clear this material’s conversation?">{{ token() }}<button class="danger text">Clear chat</button></form>{% endif %}</div>
+        {% if messages|length>1 %}<details><summary>Earlier questions ({{ messages|length-1 }})</summary>{% endif %}
         {% for m in messages %}
+          {% if loop.last and not loop.first %}</details>{% endif %}
           <article class="entry">
             {% if m.set_id %}<small>{{ labels.get(m.set_id) }}</small>{% endif %}
             <div class="bubble">{{ m.question }}</div>
             <div class="reading">{{ m.answer }}</div>
             {{ evidence(material.id,m) }}
           {% if not m.quote %}<small>No verified excerpt attached.</small>{% endif %}</article>
-      {% else %}<p>Ask about this material. When a supporting passage can be verified, it appears below the answer.</p>{% endfor %}
+      {% endfor %}
       <form method="post"
             class="stack"
             id="ask"
-            action="/assistant/{{ material.id }}#ask">
+            action="/assistant/{{ material.id }}">
         {{ token() }}
         <label>
           Question<textarea rows="3"

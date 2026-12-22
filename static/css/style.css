@@ -1073,3 +1073,164 @@ blockquote a {
 .day small+small { margin-top:.45rem }
 @media (max-width:1180px) { .week {grid-template-columns: repeat(4,minmax(0,1fr))} }
 @media (max-width:620px) { .week {grid-template-columns: repeat(2,minmax(0,1fr))} }
+
+/* Daily workspace */
+.nav-tools { margin: 16px 0; border-top: 1px solid #315054; padding-top: 12px }
+.nav-tools summary, .nav-tools[open] summary {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 14px; margin:0; color:#d1e1df; font-size:14px
+}
+.nav-tools summary:hover {color:white}
+.nav-tools[open] summary svg {transform:rotate(180deg)}
+.nav-tools summary::-webkit-details-marker {display:none}
+.find-button {
+  color: var(--muted); background: var(--surface); border:1px solid var(--line); font-weight:500;
+  min-height:40px; padding:8px 12px
+}
+kbd {font:inherit; font-size:11px; border:1px solid var(--line); padding:1px 5px; border-radius:5px}
+dialog {
+  width:min(600px,94vw); max-width:94vw; max-height:85dvh; overscroll-behavior:contain;
+  color:var(--ink); background:var(--surface); border-radius:18px;
+  border:1px solid var(--line); padding:24px; box-shadow:0 20px 70px #001f2638
+}
+dialog::backdrop {background:#071e22a6}
+dialog>.between {margin-bottom:14px}
+body:has(dialog[open]) {overflow:hidden}
+#finder {margin-top:8vh}
+#finder input {margin-bottom:12px}
+#passage p {line-height:1.85; color:var(--ink)}
+mark {background:#ffe69a; color:#2e331e; border-radius:3px; padding:1px 2px}
+.upload-choice {margin-top:18px; gap:5px}
+.upload-choice button:not([aria-pressed=true]) {color:var(--muted); background:transparent}
+.upload-choice button {min-height:38px; padding:8px 14px}
+.upload .stack {margin:14px 0; gap:12px}
+.upload .stack small {line-height:1.6}
+.level {display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; margin-top:14px}
+.level summary {font-size:14px; color:var(--accent)}
+.level details[open] {width:100%}
+.level form.end {margin:10px 0 0}
+.picker .preview {flex-basis:100%; font-size:13px; color:var(--muted)}
+.resume-list {margin-bottom:16px}
+.resume-list details summary {font-size:14px; color:var(--muted)}
+.resume-list .notice {margin-bottom:8px}
+.home-layout {
+  display:grid; grid-template-columns:minmax(0,1.5fr) minmax(315px,1fr); gap:20px;
+  grid-template-areas:"focus plan" "recent review"
+}
+.home-layout>* {min-width:0; margin-bottom:0}
+.home-layout .feature {grid-area:focus; display:flex; flex-direction:column; align-items:flex-start}
+.home-layout .feature p {margin-bottom:14px}
+.home-layout .feature:before {width:27%; top:6%; right:4%; height:50%}
+.home-layout .picker {margin-top:auto; padding-top:12px}
+.home-layout.getting-started {display:block}
+.getting-started .feature {max-width:770px; padding-block:44px; margin:auto}
+.getting-started .feature:before {height:74%;top:13%}
+.agenda {grid-area:plan}
+.agenda-exam {display:flex; align-items:center; color:var(--ink); gap:14px; margin-top:18px}
+.agenda-exam .grow {min-width:0}
+.agenda-exam progress {height:5px; margin:7px 0 0}
+.exam-date {
+  display:grid; place-items:center; color:var(--accent); background:var(--soft);
+  padding:8px; width:68px; border-radius:12px; font-size:12px; font-weight:500; flex-shrink:0
+}
+.exam-date b {font-size:25px; line-height:1.1}
+.next-task {margin-top:16px; padding-top:14px; border-top:1px solid var(--line)}
+.next-task>.between {gap:6px; margin-top:6px}
+.next-task .soft {min-height:34px; padding:7px 10px}
+.next-task small {font-size:12.5px}
+.next-task>small {font-weight:600}
+.workload {font-size:13px; margin-bottom:0}
+.recents {grid-area:recent}
+.queue {grid-area:review}
+.review-block {margin-top:17px}
+.review-block+.review-block {padding-top:14px; border-top:1px solid var(--line)}
+.queue-item {display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-top:6px; font-size:14px}
+.queue-item span {color:var(--muted)}
+.queue-link {display:flex; gap:8px; align-items:center; margin-top:16px; padding-top:16px; border-top:1px solid var(--line)}
+.queue-link svg:last-child {margin-left:auto}
+.source-row {padding:14px 0}
+.source-row+.source-row {border-top:1px solid var(--line)}
+.source-row:last-child {padding-bottom:0}
+.source-row .line {flex-wrap:nowrap}
+.source-row .tile {flex:none}
+.source-row .grow small a {font-size:13px; color:var(--muted); font-weight:500}
+.filename {color:var(--ink); font-size:15px}
+.tool-links, .tool-bar {display:flex; align-items:center; flex-wrap:wrap}
+.tool-bar {justify-content:space-between; gap:12px; margin-bottom:18px}
+.tool-links {gap:4px; margin-top:10px}
+.tool-links a {
+  display:inline-flex; align-items:center; padding:7px 11px; gap:6px; min-height:35px;
+  border-radius:8px; background:var(--field); font-size:13px; font-weight:600
+}
+.tool-links a:hover, .tool-links [aria-current=page], .tabs [aria-current=page] {
+  color:var(--accent); background:var(--soft); text-decoration:none
+}
+.tool-links .icon {height:15px; width:15px}
+.tool-bar .tool-links {margin-top:0}
+.tool-bar .tool-links a {background:var(--surface)}
+.tool-bar .tool-links [aria-current=page] {color:var(--on); background:var(--accent)}
+.tabs [aria-current=page] {padding:6px 12px; border-radius:8px}
+.short-preview {font-size:14px; margin:6px 0}
+blockquote a .icon {width:15px; vertical-align:middle}
+@media(min-width:1380px){
+  .home-layout {grid-template-columns:minmax(0,1.6fr) minmax(360px,1fr)}
+  .recents .source-row {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:22px 0}
+  .recents .source-row>.line {min-width:0; flex:1}
+  .recents .source-row .tool-links {margin:0}
+  .recents .source-row .tool-links a {padding:6px 9px}
+}
+@media(max-width:1180px) {
+  .home-layout {grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:15px}
+  .home-layout .panel {padding:20px}
+  .home-layout .feature:before {height:38%}
+  .tool-links a {padding:8px}
+  .home-layout .picker button {width:100%}
+}
+@media(max-width:900px) {
+  .find-button kbd {display:none}
+}
+@media(max-width:740px) {
+  .home-layout {grid-template-columns:1fr;grid-template-areas:"focus" "recent" "review" "plan"}
+  .home-layout .panel {padding:18px}
+  .home-layout .feature:before {height:35%; width:26%}
+  .home-layout .feature p {max-width:72%}
+  .home-layout .feature h2 {max-width:72%}
+  .home-layout .picker {padding-top:0}
+  .picker {width:100%}
+  .picker fieldset, .segment {width:100%}
+  .segment label {flex:1; text-align:center}
+  .segment span {display:block}
+  .tool-links {display:grid; width:100%; grid-template-columns:repeat(4,minmax(0,1fr))}
+  .tool-links a {justify-content:center; font-size:12px; padding:7px 2px; min-height:39px}
+  .tool-links .icon {display:none}
+  .find-button {width:35px; min-height:36px; padding:5px}
+  .find-button span {display:none}
+  .top {min-height:66px; margin-bottom:17px}
+  .top h1 {font-size:19px}
+  dialog {padding:18px}
+  .tabs {gap:12px}
+  .tabs a {font-size:13px}
+  .source-row .tile {width:33px;height:33px}
+  .recents .source-row:nth-of-type(n+4) {display:none}
+}
+@media(max-width:380px){
+  .tool-links {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .home-layout .feature:before {display:none}
+  .home-layout .feature h2, .home-layout .feature p {max-width:100%}
+  .top .icon {width:17px}
+}
+
+.material-search {flex-wrap:nowrap; max-width:100%; gap:8px}
+.material-search input[type=search] {margin:0; flex:1; min-width:0}
+.material-search button {min-height:43px}
+@media(max-width:570px){.material-search {width:100%}}
+
+.recovery {
+  display: grid;
+  gap: .35rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--soft)
+}

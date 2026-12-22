@@ -1,5 +1,4 @@
 import re
-import unicodedata
 from datetime import date, timedelta
 
 from flask import (
@@ -17,33 +16,9 @@ from availability import WEEKDAYS, limits_for, rebalance, week_view
 from database import get_db_connection
 from learning import insights, prioritize
 from security import check_csrf as check_planner_csrf
+from task_progress import clean_topic, set_task_done
 
 planner_bp = Blueprint("planner", __name__)
-
-
-def clean_topic(title):
-
-    title = unicodedata.normalize("NFKC", str(title or ""))
-
-    title = "".join(char for char in title if unicodedata.category(char) != "Cf")
-
-    title = re.sub(r"\s+", " ", title).strip()
-
-    title = re.sub(
-        r"^(slide|page|slayt|sayfa)\s*"
-        r"\d+\s*[:.\-–—]?\s*",
-        "",
-        title,
-        flags=re.IGNORECASE,
-    )
-
-    title = re.sub(r"^\d+(?:\.\d+)*[.)]?\s+", "", title)
-
-    title = re.sub(r"\s*\((continued|cont\.?|devam)\)\s*$", "", title, flags=re.IGNORECASE)
-
-    title = re.sub(r"\s*[-–—:]?\s+(continued|devam)\s*$", "", title, flags=re.IGNORECASE)
-
-    return title.strip(" •–-:;")
 
 
 # ==========================================
@@ -269,7 +244,7 @@ def planner_home():
 
             topic_rows = conn.execute(
                 """
-                SELECT title, completed
+                SELECT id, title, completed
                 FROM study_topics
                 WHERE course_id = ?
                 ORDER BY id ASC
@@ -310,7 +285,13 @@ def planner_home():
 
                 plan_id = cursor.lastrowid
 
+                topic_ids = {clean_topic(row["title"]).casefold(): row["id"] for row in topic_rows}
                 for task in schedule:
+                    topic_id = (
+                        topic_ids.get(task["title"].casefold())
+                        if task["title"] != "Final Review & Quick Practice"
+                        else None
+                    )
                     conn.execute(
                         """
                         INSERT INTO study_plan_tasks
@@ -319,11 +300,12 @@ def planner_home():
                             title,
                             study_date,
                             duration,
+                            topic_id,
                             completed
                         )
-                        VALUES (?, ?, ?, ?, 0)
+                        VALUES (?, ?, ?, ?, ?, 0)
                     """,
-                        (plan_id, task["title"], task["study_date"], task["duration"]),
+                        (plan_id, task["title"], task["study_date"], task["duration"], topic_id),
                     )
 
                 limits = limits_for(conn, user_id)
@@ -521,21 +503,15 @@ def toggle_task(task_id):
         if not task:
             abort(404)
 
-        conn.execute(
-            """
-            UPDATE study_plan_tasks
-            SET completed = ?
-            WHERE id = ?
-        """,
-            (completed, task_id),
-        )
-
+        set_task_done(conn, task_id, completed)
         conn.commit()
 
         plan_id = task["plan_id"]
 
         if completed and not task["completed"]:
-            flash("Great job! Topic completed!", "planner_completed")
+            flash("Task completed.", "success")
+        if request.form.get("return_to") == "dashboard":
+            return redirect(url_for("dashboard"))
 
     finally:
         conn.close()
