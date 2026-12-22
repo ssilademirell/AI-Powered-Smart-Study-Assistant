@@ -1,0 +1,71 @@
+{% macro token() -%}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+{% macro icon(name) %}
+  {% set paths = {
+    "grid": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    "book": "M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15",
+    "calendar": "M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h2m4 0h3m-9 3h2",
+    "chart": "M3 3v18h18M7 16v-4m5 4V6m5 10V9",
+    "chat": "M5 4h14q2 0 2 2v10q0 2-2 2h-9l-6 4v-4q-2 0-2-2V6q0-2 3-2M7 10h10M7 14h6",
+    "text": "M5 2h10l5 5v15H5zM14 2v6h6M9 12h7m-7 4h5",
+    "cards": "M8 8h14v12H8zM4 16L2 6l14-3 .5 2M12 12h6m-6 4h3",
+    "check": "M20 12a9 9 0 1 1-6-9M8 11l4 4L22 4",
+    "pen": "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
+    "bookmark": "M5 3h14v18l-7-5-7 5z",
+    "cap": "M2 9l10-5 10 5-10 5zM6 12v5q6 5 12 0v-5m4-3v8",
+    "exit": "M10 4H4v16h6m-1-8h13m-5-5 5 5-5 5",
+    "theme": "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12",
+    "menu": "M3 6h18M3 12h18M3 18h18",
+    "plus": "M12 4v16M4 12h16",
+    "clock": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+    "arrow": "M4 12h16m-6-6 6 6-6 6",
+    "focus": "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0"
+  } %}
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="{{ paths[name] }}" />
+  </svg>
+{% endmacro %}
+{% macro meter(pct,label) %}
+  <progress aria-label="{{ label }}" value="{{ pct }}" max="100"></progress>
+{% endmacro %}
+{% macro language() %}<label>Language<select name="language"><option>English</option><option>Turkish</option></select></label>{% endmacro %}
+{% macro material_select(list,selected=none) %}
+  <label class="grow">
+    Material<select name="material_id" required>
+    {% for m in list %}<option value="{{ m.id }}" {% if selected==m.id %}selected{% endif %}>{{ m.course_name }} · {{ m.filename }} · {{ 'PDF' if m.page_count else 'Note' }}</option>{% endfor %}
+    </select>
+  </label>
+{% endmacro %}
+{% macro empty() %}<section class="panel"><h2>Start with a course</h2><p>Save a written note or PDF to start studying.</p><a class="btn" href="/courses">My courses {{ icon("arrow") }}</a></section>{% endmacro %}
+{% macro evidence(mid,item) %}
+  {% if item.quote %}<blockquote>{{ item.quote }}<br><a target="_blank"
+                                                        rel="noopener"
+                                                        href="/materials/view/{{ mid }}{{ '#page=' ~ item.page if item.page else '' }}">Open source · {{ 'Page ' ~ item.page if item.page else 'Written note' }} ↗</a></blockquote>{% endif %}
+{% endmacro %}
+{% macro actions(mid) %}
+  <div class="line links">
+    <a href="/materials/{{ mid }}/summary">Summarize</a><a href="/assistant/{{ mid }}">Ask AI</a><a href="/quizzes?material_id={{ mid }}">Quiz</a><a href="/flashcards?material_id={{ mid }}">Flashcards</a>
+  </div>
+{% endmacro %}
+{% macro practice(qid,idx) %}
+  <div class="line">
+    {% for action,label in [('similar','Try a new scenario'),('card','Save as flashcard')] %}
+      <form method="post"
+            action="/quizzes/{{ qid }}/{{ idx }}/{{ action }}">{{ token() }}<button class="soft">{{ label }}</button></form>{% endfor %}</div>
+{% endmacro %}
+{% macro session_picker(c) %}
+  <form method="post" action="/courses/{{ c.id }}/sessions" class="picker">
+    {{ token() }}
+    <fieldset>
+      <legend>Time available</legend>
+      <div class="segment">
+        {% for minutes in [5,15,30,60] %}<label><input type="radio"
+                                                       name="minutes"
+                                                       value="{{ minutes }}"
+                                                       {{ 'checked' if minutes==15 }}><span>{{ minutes }} min</span></label>{% endfor %}
+      </div>
+    </fieldset>
+    <button>Start focus session {{ icon("arrow") }}</button>
+  </form>
+{% endmacro %}

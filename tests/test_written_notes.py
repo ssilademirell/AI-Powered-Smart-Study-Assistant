@@ -1,4 +1,5 @@
 import importlib
+import json
 import os
 import unittest
 from contextlib import closing
@@ -298,6 +299,77 @@ class WrittenNotesTests(unittest.TestCase):
                     result.get_data(as_text=True),
                     rf"You answered {correct_count}\s+out of 5\s+questions correctly\.",
                 )
+
+    def test_focused_review_reuses_missed_questions_and_tracks_recovery(self):
+        self.app_module.init_study_tracker()
+        self.app_module.init_flashcards()
+        self.app_module.init_study_planner()
+        note = self.save_note()
+        questions = [
+            {
+                "question": f"Source question {index}",
+                "options": ["Correct answer", "Incorrect A", "Incorrect B", "Incorrect C"],
+                "correct_index": 0,
+                "explanation": "Review the source material.",
+            }
+            for index in range(5)
+        ]
+        with patch.object(self.app_module, "generate_quiz", return_value=questions):
+            generated = self.client.post("/quizzes", data={
+                "csrf_token": self.csrf_token,
+                "material_id": note["id"],
+            })
+        self.assertEqual(generated.status_code, 302)
+        source = self.query("SELECT id FROM quizzes")[0]
+        source_id = source["id"]
+        scored = self.client.post(f"/quizzes/{source_id}", data={
+            "csrf_token": self.csrf_token,
+            **{f"question_{index}": 0 if index < 4 else 1 for index in range(5)},
+        }, follow_redirects=True)
+        self.assertIn("80%", scored.get_data(as_text=True))
+        self.assertIn("Review 1 missed question", scored.get_data(as_text=True))
+
+        # Existing quiz rows remain available when an older database gains the review table.
+        with closing(database.get_db_connection()) as connection:
+            connection.execute("DROP TABLE quiz_reviews")
+            connection.commit()
+        database.init_db()
+        dashboard = self.client.get("/dashboard").get_data(as_text=True)
+        self.assertIn("1 missed question to revisit", dashboard)
+        self.assertIn("Review My Mistakes", dashboard)
+
+        review_url = f"/quizzes/{source_id}/review"
+        other_client = self.client_for(2)
+        self.assertEqual(other_client.post(review_url, data={"csrf_token": self.csrf_token}).status_code, 404)
+        created = self.client.post(review_url, data={"csrf_token": self.csrf_token})
+        self.assertEqual(created.status_code, 302)
+        link = self.query("SELECT * FROM quiz_reviews WHERE source_quiz_id = ?", (source_id,))[0]
+        review_id = link["review_quiz_id"]
+        self.assertTrue(created.headers["Location"].endswith(f"/quizzes/{review_id}"))
+
+        review = self.query("SELECT * FROM quizzes WHERE id = ?", (review_id,))[0]
+        self.assertEqual(review["question_count"], 1)
+        reviewed_question = json.loads(review["questions"])[0]
+        self.assertEqual(reviewed_question["question"], questions[-1]["question"])
+        self.assertEqual(reviewed_question["options"][reviewed_question["correct_index"]], "Correct answer")
+
+        repeated = self.client.post(review_url, data={"csrf_token": self.csrf_token})
+        self.assertEqual(repeated.headers["Location"], created.headers["Location"])
+        self.assertEqual(self.query("SELECT COUNT(*) FROM quizzes")[0][0], 2)
+        self.assertIn("Continue Review", self.client.get("/dashboard").get_data(as_text=True))
+        self.assertIn("Focused Review", self.client.get(f"/quizzes/{review_id}").get_data(as_text=True))
+
+        completed = self.client.post(f"/quizzes/{review_id}", data={
+            "csrf_token": self.csrf_token,
+            "question_0": reviewed_question["correct_index"],
+        }, follow_redirects=True)
+        self.assertEqual(completed.status_code, 200)
+        self.assertIn("1 of 1 previously missed questions corrected", completed.get_data(as_text=True))
+        self.assertEqual([row["score"] for row in self.query("SELECT score FROM quizzes ORDER BY id")], [4, 1])
+        self.assertNotIn('id="quiz-review-heading"', self.client.get("/dashboard").get_data(as_text=True))
+        self.assertIn("Focused Review", self.client.get("/quizzes").get_data(as_text=True))
+        self.client.post(f"/quizzes/{review_id}/review", data={"csrf_token": self.csrf_token})
+        self.assertEqual(self.query("SELECT COUNT(*) FROM quizzes")[0][0], 2)
 
 
 if __name__ == "__main__":

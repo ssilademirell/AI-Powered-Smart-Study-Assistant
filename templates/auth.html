@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% set quiet = true %}
+{% block title %}{{ 'Create account' if register else 'Sign in' }}{% endblock %}
+{% block content %}
+  <section class="panel auth">
+    <div class="line">
+      <img width="44" height="44" src="/static/mark.svg" alt=""><strong>Smart Study Assistant</strong>
+    </div>
+    <h1>{{ 'Create your account' if register else 'Welcome back' }}</h1>
+    <p>{{ 'Build a study plan around your own notes.' if register else 'Sign in to continue studying.' }}</p>
+    <form method="post" class="stack">
+      {{ token() }}
+      {% if register %}<label>Full name<input name="name"
+                                              autocomplete="name"
+                                              maxlength="100"
+                                              required></label>{% endif %}
+      <label>
+        Email<input name="email"
+                    type="email"
+                    autocomplete="email"
+                    required
+                    maxlength="254">
+      </label>
+      <label>
+        Password<input type="password"
+                       name="password"
+                       required
+                       maxlength="128"
+                       autocomplete="{{ 'new-password' if register else 'current-password' }}"
+                       {{ 'minlength=8' if register }}>
+      </label>
+      {% if register %}<label>Confirm password<input type="password"
+                                                     name="confirm_password"
+                                                     minlength="8"
+                                                     maxlength="128"
+                                                     autocomplete="new-password"
+                                                     required></label>{% endif %}
+      <button>{{ self.title() }} {{ icon("arrow") }}</button>
+    </form>
+    <a href="{{ '/login' if register else '/register' }}">{{ 'Already registered? Sign in' if register else 'Create a new account' }}</a>
+  </section>
+{% endblock %}

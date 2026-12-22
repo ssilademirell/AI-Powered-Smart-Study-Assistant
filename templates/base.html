@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{% block title %}Today{% endblock %} · Smart Study Assistant</title>
+    <script>try{document.documentElement.dataset.theme=localStorage.getItem('study-theme')||'light'}catch{}</script>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="/static/js/script.js" defer></script>
+  </head>
+  {% from 'tools.html' import token, icon, material_select, language, evidence, actions, practice, session_picker, empty, meter with context %}
+  <body class="{{ 'quiet' if quiet else '' }}">
+    <a href="#content" class="skip">Skip to content</a>
+    {% if not quiet %}
+      {% include "sidebar.html" %}
+    {% endif %}
+    <main id="content">
+      {% if not quiet %}
+        <header class="top">
+          <div class="line">
+            <button class="mobile ghost"
+                    aria-label="Open navigation"
+                    aria-controls="sidebar"
+                    aria-expanded="false"
+                    id="menu">{{ icon("menu") }}</button>
+            <h1>{{ self.title() }}</h1>
+          </div>
+          <div class="line">
+            {% block toolbar %}{% endblock %}
+            <button class="ghost theme"
+                    title="Switch color theme"
+                    aria-label="Switch color theme">{{ icon("theme") }}</button>
+            <span class="avatar" title="{{ session.user_name }}">{{ session.user_name[:1]|upper }}</span>
+          </div>
+        </header>
+      {% endif %}
+      {% for category,message in get_flashed_messages(with_categories=true) %}
+        <div role="status" class="notice {{ category }}">{{ message }}</div>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>

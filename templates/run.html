@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ {'focus':'Focus session','exam':'Mock exam','cards':'Flashcard review'}[run.mode] }}{% endblock %}
+{% block content %}
+  {% if run.finished %}
+    <section class="panel">
+      <div class="eyebrow">{{ run.name }}</div>
+      <h2>Session results</h2>
+      <p>{{ run.answered }} of {{ run.total }} activities completed{% if run.questions %} · {{ run.score }}/{{ run.questions }} correct{% endif %}</p>
+      {% for q in run.steps if q.kind=='question' %}
+        <div class="entry">
+          <span class="tag {{ 'warn' if not q.correct }}">{{ 'Correct' if q.correct else 'Missed' if q.answered else 'Unanswered' }}</span>
+          <h3>{{ q.question }}</h3>
+          {% if not q.correct and q.answered %}<p>Your answer · {{ q.options[q.response|int] }}</p>{% endif %}
+          <strong>Correct answer · {{ q.options[q.solution] }}</strong>
+          <p>{{ q.explanation }}</p>
+          {{ evidence(q.material_id,q) }}
+          {{ practice(q.quiz_id,q.position) }}</div>{% endfor %}
+      <div class="line"><a class="btn" href="/dashboard">Back to dashboard</a><a href="/progress?course_id={{ run.course_id }}">Check progress →</a></div>
+    </section>
+  {% else %}
+    <div class="between">
+      <a href="/dashboard">← Save & exit</a><span class="tag">{{ self.title() }}</span>
+    {% if run.deadline %}<strong data-deadline="{{ run.deadline }}">Timed exam</strong>{% elif run.mode=="focus" %}<button type="button"
+                                                                                                                           class="soft"
+                                                                                                                           data-timer="{{ run.minutes*60 }}"
+                                                                                                                           data-run="{{ run.id }}">Start timer</button>{% endif %}</div>
+    <section class="panel sheet">
+      <div class="between">
+        <h3>{{ run.name }}</h3>
+        <small>{{ run.answered+1 }} / {{ run.total }}</small>
+      </div>
+      {{ meter(run.answered*100/run.total,'Session progress') }}
+      <form method="post">
+        {{ token() }}<input type="hidden" name="step_id" value="{{ step.id }}">
+        {% if step.kind=="question" %}
+          <fieldset>
+            <legend>{{ step.question }}</legend>
+          {% for choice in step.options %}<label class="choice"><input type="radio" required name="value" value="{{ loop.index0 }}">{{ choice }}</label>{% endfor %}</fieldset>
+          <button>{{ 'See results' if run.answered+1==run.total else 'Save & continue' }} {{ icon("arrow") }}</button>
+        {% elif step.kind=="card" %}
+          <h2>{{ step.question }}</h2>
+          <details>
+            <summary>Reveal answer</summary>
+            <div class="reading">{{ step.answer }}</div>
+            <p>How well did you remember?</p><div class="line">{% for r in ['Again','Hard','Good','Easy'] %}<button name="value" value="{{ r }}">{{ r }}</button>{% endfor %}</div></details>
+        {% elif step.kind=="read" %}
+          <div class="eyebrow">Read · {{ step.minutes }} min</div>
+          <h2>{{ step.filename }}</h2>
+          <div class="reading">{{ step.reading }}</div>
+          {% if step.excerpt %}<p><a href="/materials/view/{{ step.material_id }}" target="_blank" rel="noopener">Read full material ↗</a></p>{% endif %}
+          <button name="value" value="done">Finish reading</button>
+        {% else %}
+          <div class="eyebrow">Planned task · {{ step.minutes }} min</div>
+          <h2>{{ step.title }}</h2>
+          <p>Explain this topic in your own words, then check your notes.</p>
+          <div class="line">
+            <a href="/courses/{{ run.course_id }}/materials"
+               target="_blank"
+               rel="noopener">Open materials ↗</a>
+            <button name="value" value="done">Mark task complete</button>
+          </div>
+        {% endif %}
+      </form>
+    </section>
+    <div class="between">
+      <small>{% if run.mode=="focus" %}About {{ run.estimate }} min of activities · {% endif %}Progress saves after each step.</small>
+      <form method="post"
+            data-confirm="End this session now? Any unanswered questions will remain blank.">
+        {{ token() }}<button name="finish" value="1" class="text">End session</button>
+      </form>
+    </div>
+  {% endif %}
+{% endblock %}
