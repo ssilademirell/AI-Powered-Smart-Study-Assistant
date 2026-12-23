@@ -22,9 +22,17 @@
           <article class="entry">
             {% if m.set_id %}<small>{{ labels.get(m.set_id) }}</small>{% endif %}
             <div class="bubble">{{ m.question }}</div>
+            {% if m.is_general %}
+              <strong>General knowledge</strong>
+              <small>This explanation goes beyond your selected materials.</small>
+            {% elif m.quote %}
+              <strong>From your materials</strong>
+            {% else %}
+              <small>No verified excerpt</small>
+            {% endif %}
             <div class="reading">{{ m.answer }}</div>
             {{ evidence(material.id,m) }}
-          {% if not m.quote %}<small>No verified excerpt attached.</small>{% endif %}</article>
+          </article>
       {% endfor %}
       <form method="post"
             class="stack"
@@ -36,13 +44,27 @@
                             name="question"
                             maxlength="2000"
                             required
-                            placeholder="Explain the main idea with an example."></textarea>
+                            placeholder="Explain the main idea with an example.">{{ question }}</textarea>
         </label>
         {% include "_sources.html" %}
         <div class="line end">
-          {{ language() }}<button>Ask assistant {{ icon("arrow") }}</button>
+          <label>Answer source
+            <select name="scope" aria-describedby="scope-help">
+              <option value="auto" {% if scope=="auto" %}selected{% endif %}>Notes first</option>
+              <option value="notes" {% if scope=="notes" %}selected{% endif %}>Notes only</option>
+            </select>
+          </label>
+          <label>Language
+            <select name="language">
+              {% for value in ("Auto", "English", "Turkish") %}
+                <option {% if answer_language==value %}selected{% endif %}>{{ value }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button>Ask assistant {{ icon("arrow") }}</button>
         </div>
-        </form>
+        <small id="scope-help">Notes first allows general explanations for missing concepts. Notes only requires a matching passage.</small>
+      </form>
   {% else %}<p>Choose a material to start a source-based conversation.</p>{% endif %}
     </section>
 {% else %}{{ empty() }}{% endif %}

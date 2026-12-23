@@ -26,7 +26,13 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from adaptive_quiz import build_set, difficulty_for
-from ai_service import SUMMARY_FORMATS, answer_question, generate_quiz, generate_summary
+from ai_service import (
+    SUMMARY_FORMATS,
+    answer_question,
+    generate_quiz,
+    generate_summary,
+    notice_language,
+)
 from availability import limits_for, week_view
 from course_setup import add_materials, extract_topics, parse_pdf, store_topics
 from database import get_db_connection, init_db
@@ -914,12 +920,20 @@ def assistant(material_id):
     finally:
         conn.close()
 
+    latest = messages[-1] if messages else None
+    scope = latest["scope"] if latest and latest["scope"] else "auto"
+    language = latest["language"] if latest and latest["scope"] else "Auto"
+    checked_ids = latest["selection"].split(",") if latest and latest["selection"] else []
+    question = ""
+
     if request.method == "POST":
         question = request.form.get("question", "").strip()
 
         language = request.form.get("language", "English")
 
-        if language not in ["English", "Turkish"]:
+        scope = "auto" if request.form.get("scope") == "auto" else "notes"
+        checked_ids = request.form.getlist("extra_id")
+        if language not in ("English", "Turkish", "Auto"):
             language = "English"
 
         if not question:
@@ -944,16 +958,31 @@ def assistant(material_id):
         history = ""
 
         key = selection(sources) if len(sources) > 1 else None
-        for message in [m for m in messages if m["selection"] == key][-5:]:
+        relevant = [
+            m
+            for m in messages
+            if m["selection"] == key and (scope == "auto" or not m["is_general"])
+        ]
+        for message in relevant[-5:]:
             history += f"Student: {message['question']}\nAssistant: {message['answer']}\n"
 
         try:
-            answer = answer_question(content, question, language, history[-20000:])
-
-            answer, quote, page, citation_id = find_passage(answer, sources, language)
-            if not answer or not answer.strip():
+            options = {"allow_general": True} if scope == "auto" else {}
+            reply = answer_question(content, question, language, history[-20000:], **options)
+            is_general = scope == "auto" and reply.startswith("GENERAL:")
+            if is_general:
+                answer = reply.removeprefix("GENERAL:").strip()
+                quote = page = citation_id = None
+            else:
+                answer, quote, page, citation_id = find_passage(
+                    reply, sources, notice_language(language, question)
+                )
+            if not answer.strip():
                 raise ValueError("Empty AI response")
-
+        except Exception as error:
+            app.logger.warning("AI assistant error: %s", type(error).__name__)
+            flash("AI service unavailable. Your question is below. Please try again.", "error")
+        else:
             conn = get_db_connection()
 
             try:
@@ -964,9 +993,9 @@ def assistant(material_id):
                         material_id,
                         question,
                         answer,
-                        language,quote,page,citation_id,set_id
+                        language,quote,page,citation_id,set_id,scope,is_general
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                     (
                         material_id,
@@ -977,6 +1006,8 @@ def assistant(material_id):
                         page,
                         citation_id,
                         store_set(conn, sources),
+                        scope,
+                        is_general,
                     ),
                 )
 
@@ -984,13 +1015,7 @@ def assistant(material_id):
 
             finally:
                 conn.close()
-
-        except Exception as error:
-            app.logger.warning("AI assistant error: %s", type(error).__name__)
-
-            flash("AI service is temporarily unavailable. Please try again later.", "error")
-
-        return redirect(url_for("assistant", material_id=material_id))
+            return redirect(url_for("assistant", material_id=material_id))
 
     return render_template(
         "assistant.html",
@@ -999,9 +1024,10 @@ def assistant(material_id):
         messages=messages,
         other_sources=other_sources,
         labels=labels,
-        checked_ids=messages[-1]["selection"].split(",")
-        if messages and messages[-1]["selection"]
-        else [],
+        checked_ids=checked_ids,
+        scope=scope,
+        answer_language=language,
+        question=question,
         name=session["user_name"],
     )
 
