@@ -16,6 +16,11 @@ client = genai.Client(api_key=api_key, http_options={"timeout": 45000}) if api_k
 MODEL = "gemini-3.5-flash"
 QUIZ_MODEL = "gemini-3.5-flash-lite"
 
+# A model that still has a fallback behind it gets a short deadline. The last
+# model keeps the longer client timeout, so a slow primary model no longer
+# makes the student wait 45 seconds before the backup is tried.
+FALLBACK_TIMEOUT_MS = 20000
+
 
 def generate_ai_response(prompt, raw=False, *, preserve_text=False):
 
@@ -32,7 +37,11 @@ def generate_ai_response(prompt, raw=False, *, preserve_text=False):
         try:
             print("Trying model:", model, flush=True)
 
-            response = client.models.generate_content(model=model, contents=prompt, config=config)
+            call_config = config
+            if index < len(models) - 1:
+                call_config = {**(config or {}), "http_options": {"timeout": FALLBACK_TIMEOUT_MS}}
+
+            response = client.models.generate_content(model=model, contents=prompt, config=call_config)
 
             print("AI response received.", flush=True)
 
