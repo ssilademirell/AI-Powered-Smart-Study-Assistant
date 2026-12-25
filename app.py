@@ -52,6 +52,7 @@ from security import check_csrf, csrf_token
 from source_sets import (
     alternatives,
     combined_text,
+    course_sources,
     find_passage,
     load_sources,
     selection,
@@ -899,9 +900,12 @@ def assistant(material_id):
         labels = set_labels(conn, messages)
         if request.method == "POST":
             check_csrf()
-            sources = load_sources(
-                conn, material_id, request.form.getlist("extra_id"), session["user_id"]
-            )
+            if request.form.get("course_wide") == "1":
+                sources = course_sources(conn, material, request.form.get("question", ""))
+            else:
+                sources = load_sources(
+                    conn, material_id, request.form.getlist("extra_id"), session["user_id"]
+                )
         user_materials = conn.execute(
             """
             SELECT materials.id,
@@ -925,6 +929,7 @@ def assistant(material_id):
     language = latest["language"] if latest and latest["scope"] else "Auto"
     checked_ids = latest["selection"].split(",") if latest and latest["selection"] else []
     question = ""
+    course_wide = request.args.get("course") == "1"
 
     if request.method == "POST":
         question = request.form.get("question", "").strip()
@@ -933,6 +938,7 @@ def assistant(material_id):
 
         scope = "auto" if request.form.get("scope") == "auto" else "notes"
         checked_ids = request.form.getlist("extra_id")
+        course_wide = request.form.get("course_wide") == "1"
         if language not in ("English", "Turkish", "Auto"):
             language = "English"
 
@@ -969,6 +975,9 @@ def assistant(material_id):
         try:
             options = {"allow_general": True} if scope == "auto" else {}
             reply = answer_question(content, question, language, history[-20000:], **options)
+            if scope == "auto" and history and reply == "NO_EVIDENCE":
+                # Earlier turns can make a new, unrelated question look note-specific.
+                reply = answer_question(content, question, language, "", **options)
             is_general = scope == "auto" and reply.startswith("GENERAL:")
             if is_general:
                 answer = reply.removeprefix("GENERAL:").strip()
@@ -1015,11 +1024,14 @@ def assistant(material_id):
 
             finally:
                 conn.close()
-            return redirect(url_for("assistant", material_id=material_id))
+            return redirect(
+                url_for("assistant", material_id=material_id, course=1 if course_wide else None)
+            )
 
     return render_template(
         "assistant.html",
         material=material,
+        course_wide=course_wide,
         materials=user_materials,
         messages=messages,
         other_sources=other_sources,

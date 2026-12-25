@@ -1,5 +1,8 @@
 """Validate course selections and retain the exact source set of each AI result."""
 
+import math
+import re
+
 from flask import abort
 
 from study_sources import grounded_answer, source_pages, verify
@@ -83,3 +86,33 @@ def set_labels(conn, records):
         ):
             labels.setdefault(sid, []).append(name)
     return {sid: " · ".join(names) for sid, names in labels.items()}
+
+
+_WORD = re.compile(r"[a-zçğıöşü0-9]{3,}")
+_STOP = {
+    "the", "and", "for", "what", "how", "why", "does", "with", "this", "that", "are", "was", "from",
+    "into", "can", "you", "explain", "between", "difference", "which", "when", "use", "used", "about",
+    "nedir", "nasıl", "neden", "için", "ile", "bir", "arasındaki", "fark", "farkı", "açıkla", "olan",
+}
+
+
+def course_sources(conn, material, question, limit=5, budget=100000):
+    """Pick the course materials that best match the question, within the prompt budget."""
+    terms = set(_WORD.findall(question.casefold())) - _STOP
+    rows = conn.execute(
+        "SELECT * FROM materials WHERE course_id=? ORDER BY id", (material["course_id"],)
+    ).fetchall()
+
+    def score(row):
+        text = row["content"].casefold()
+        return (sum(math.log1p(text.count(term)) for term in terms), row["id"] == material["id"])
+
+    picked, size = [], 0
+    for row in sorted(rows, key=score, reverse=True):
+        if len(picked) == limit:
+            break
+        cost = len(row["content"]) + 60
+        if size + cost <= budget:
+            picked.append(row)
+            size += cost
+    return picked or [r for r in rows if r["id"] == material["id"]]

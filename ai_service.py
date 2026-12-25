@@ -21,6 +21,9 @@ QUIZ_MODEL = "gemini-3.5-flash-lite"
 # makes the student wait 45 seconds before the backup is tried.
 FALLBACK_TIMEOUT_MS = 20000
 
+# Presentation mode (DEMO_FAST=1): try the faster lite model first for every request.
+DEMO_FAST = os.getenv("DEMO_FAST") == "1"
+
 
 def generate_ai_response(prompt, raw=False, *, preserve_text=False):
 
@@ -31,7 +34,7 @@ def generate_ai_response(prompt, raw=False, *, preserve_text=False):
     if raw:
         config = {"response_mime_type": "application/json"}
 
-    models = [QUIZ_MODEL, MODEL] if raw else [MODEL, QUIZ_MODEL]
+    models = [QUIZ_MODEL, MODEL] if raw or DEMO_FAST else [MODEL, QUIZ_MODEL]
 
     for index, model in enumerate(models):
         try:

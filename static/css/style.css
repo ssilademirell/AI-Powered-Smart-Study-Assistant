@@ -1234,3 +1234,6 @@ blockquote a .icon {width:15px; vertical-align:middle}
   color: var(--accent);
   background: var(--soft)
 }
+
+/* Whole-course questions pick their own sources. */
+.course-wide:has(input:checked) + [data-sources]{display:none}

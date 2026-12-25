@@ -46,6 +46,10 @@
                             required
                             placeholder="Explain the main idea with an example.">{{ question }}</textarea>
         </label>
+        <label class="line course-wide">
+          <input type="checkbox" name="course_wide" value="1" {{ 'checked' if course_wide }}>
+          Search the whole course <small>· uses the most relevant materials in {{ material.course_name }}</small>
+        </label>
         {% include "_sources.html" %}
         <div class="line end">
           <label>Answer source

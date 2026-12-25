@@ -183,4 +183,66 @@
     else if (e.key === "ArrowLeft") go(state.i - 1);
   });
   setTimeout(() => render(true), 150);
+
+  // ---- HAZIR SORULAR (asistan sayfası, sunum için; kılavuzla birlikte silinecek) ----
+  const ask = document.getElementById("ask");
+  if (ask) {
+    const QS = {
+      "Database Systems": [
+        { q: "What does ROLLBACK do?", n: "Notlardan · alıntılı" },
+        { q: "How does locking work?", n: "Notta yok · General knowledge" },
+        { q: "How do transactions and indexes help a database?", n: "Tüm ders", all: true },
+      ],
+      "Web Programming with Python and Git": [
+        { q: "What is the difference between GET and POST, and how does Flask handle a form?", n: "Tüm ders", all: true },
+        { q: "How do I create a branch and merge it in Git?", n: "Tüm ders", all: true },
+        { q: "How do Jinja templates work in Flask?", n: "Tüm ders", all: true },
+      ],
+      "Introduction to Generative AI": [
+        { q: "What is RAG and how is it different from fine-tuning?", n: "Tüm ders", all: true },
+        { q: "How does multi-head attention work in a transformer?", n: "Tüm ders", all: true },
+        { q: "What makes a good prompt?", n: "Tüm ders", all: true },
+      ],
+    };
+    const label = document.querySelector(".course-wide small")?.textContent || "";
+    const course = Object.keys(QS).find(c => label.includes(c));
+    if (course) {
+      const qcss = document.createElement("style");
+      qcss.textContent = `
+        #gdQs{border:2px dashed #f59e0b;border-radius:12px;background:rgba(245,158,11,.08);padding:8px 12px;margin:0 0 12px}
+        #gdQs summary{cursor:pointer;font-weight:600;color:#92400e;list-style:none}
+        #gdQs summary .gd-tag{background:#f59e0b;color:#2a1a00;font-size:11px;letter-spacing:.06em;padding:2px 7px;border-radius:6px;margin-right:6px}
+        #gdQs .gd-q{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed rgba(245,158,11,.35)}
+        #gdQs .gd-q:first-of-type{border-top:0;margin-top:6px}
+        #gdQs .gd-q span{flex:1}
+        #gdQs .gd-q em{font-style:normal;font-size:11px;color:#92400e;background:rgba(245,158,11,.18);padding:2px 6px;border-radius:6px;white-space:nowrap}
+        #gdQs button{font:inherit;font-size:12.5px;border:0;border-radius:7px;padding:4px 9px;cursor:pointer}
+        #gdQs .gd-copy{background:rgba(245,158,11,.2);color:#78350f}
+        #gdQs .gd-use{background:#f59e0b;color:#2a1a00;font-weight:600}
+        [data-theme=dark] #gdQs summary,[data-theme=dark] #gdQs .gd-q em{color:#fcd34d}`;
+      document.head.appendChild(qcss);
+      const box = document.createElement("details");
+      box.id = "gdQs"; box.open = localStorage.getItem("study-guide-qs") !== "0";
+      box.addEventListener("toggle", () => localStorage.setItem("study-guide-qs", box.open ? "1" : "0"));
+      box.innerHTML = `<summary><span class="gd-tag">🧭 KILAVUZ</span>Hazır sorular · ${course}</summary>`;
+      const area = ask.querySelector("textarea[name=question]");
+      const wide = ask.querySelector("input[name=course_wide]");
+      QS[course].forEach(item => {
+        const row = document.createElement("div"); row.className = "gd-q";
+        row.innerHTML = `<span></span><em>${item.n}</em><button type="button" class="gd-copy">Kopyala</button><button type="button" class="gd-use">Kullan</button>`;
+        row.querySelector("span").textContent = item.q;
+        row.querySelector(".gd-copy").onclick = e => {
+          const b = e.currentTarget;
+          navigator.clipboard.writeText(item.q).then(() => { b.textContent = "Kopyalandı ✓"; setTimeout(() => b.textContent = "Kopyala", 1200); });
+        };
+        row.querySelector(".gd-use").onclick = () => {
+          area.value = item.q;
+          if (wide) wide.checked = !!item.all;
+          area.focus();
+        };
+        box.appendChild(row);
+      });
+      ask.prepend(box);
+    }
+  }
 })();
