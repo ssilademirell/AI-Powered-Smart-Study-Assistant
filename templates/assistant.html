@@ -2,17 +2,28 @@
 {% block title %}AI assistant{% endblock %}
 {% block content %}
   {% if materials %}
-    {% if material %}{{ tool_bar(material,'assistant') }}{% endif %}
+    {% if material and course_wide %}<nav class="tabs" aria-label="Course"><a href="/courses/{{ material.course_id }}/materials">← {{ material.course_name }}</a></nav>
+    {% elif material %}{{ tool_bar(material,'assistant') }}{% endif %}
     <section class="panel">
-      {% if material %}<div class="between"><h2 class="grow">{{ material.filename }}</h2><button type="button" class="text" data-open="finder">Change material</button></div>
-      {% else %}<form class="line end" data-go="/assistant/">
+      {% if material and course_wide %}<div class="between"><h2 class="grow">{{ material.course_name }} · whole course</h2><a class="text" href="/assistant">Change course</a></div>
+        <p><small>Questions search all {{ course_count }} materials in this course and use the most relevant ones.</small></p>
+      {% elif material %}<div class="between"><h2 class="grow">{{ material.filename }}</h2><button type="button" class="text" data-open="finder">Change material</button></div>
+      {% else %}
+        <h2>Ask about a whole course</h2>
+        <form class="line end" method="get" action="/assistant/course">
+          <label class="grow">Course<select name="course_id" required>
+            {% for c in courses %}<option value="{{ c.id }}">{{ c.name }} · {{ c.code }} · {{ c.material_count }} materials</option>{% endfor %}
+          </select></label><button>Open course chat</button>
+        </form>
+        <h2>Or ask about one material</h2>
+        <form class="line end" data-go="/assistant/">
         {{ material_select(materials,material.id if material else none) }}<button class="soft">Open chat</button>
       </form>{% endif %}
       {% if material %}
         <div class="between links">
-          <a href="/materials/view/{{ material.id }}"
+          {% if course_wide %}<span></span>{% else %}<a href="/materials/view/{{ material.id }}"
              target="_blank"
-             rel="noopener">Open source ↗</a>
+             rel="noopener">Open source ↗</a>{% endif %}
         {% if messages %}<form method="post"
                                action="/assistant/{{ material.id }}/clear"
                                data-confirm="Clear this material’s conversation?">{{ token() }}<button class="danger text">Clear chat</button></form>{% endif %}</div>

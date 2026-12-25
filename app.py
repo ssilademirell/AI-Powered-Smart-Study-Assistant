@@ -840,15 +840,45 @@ def assistant_home():
         (session["user_id"],),
     ).fetchall()
 
+    courses = conn.execute(
+        """SELECT c.id, c.name, c.code, COUNT(m.id) AS material_count
+        FROM courses c JOIN materials m ON m.course_id = c.id
+        WHERE c.user_id = ? GROUP BY c.id ORDER BY c.name""",
+        (session["user_id"],),
+    ).fetchall()
+
     conn.close()
 
     return render_template(
         "assistant.html",
         material=None,
+        courses=courses,
         materials=user_materials,
         messages=[],
         name=session["user_name"],
     )
+
+
+@app.route("/assistant/course")
+@app.route("/assistant/course/<int:course_id>")
+def course_assistant(course_id=None):
+    """Open a chat over all materials of one course."""
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+    course_id = course_id or request.args.get("course_id", type=int)
+    conn = get_db_connection()
+    try:
+        anchor = conn.execute(
+            """SELECT MIN(m.id) FROM materials m JOIN courses c ON c.id = m.course_id
+            WHERE c.id = ? AND c.user_id = ?""",
+            (course_id, session["user_id"]),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    if not anchor:
+        flash("Add a material to this course first.", "error")
+        return redirect(url_for("courses"))
+    return redirect(url_for("assistant", material_id=anchor, course=1))
 
 
 # ==========================================
@@ -897,6 +927,7 @@ def assistant(material_id):
         ).fetchall()
 
         other_sources = alternatives(conn, material)
+        course_count = len(other_sources) + 1
         labels = set_labels(conn, messages)
         if request.method == "POST":
             check_csrf()
@@ -1032,6 +1063,7 @@ def assistant(material_id):
         "assistant.html",
         material=material,
         course_wide=course_wide,
+        course_count=course_count,
         materials=user_materials,
         messages=messages,
         other_sources=other_sources,

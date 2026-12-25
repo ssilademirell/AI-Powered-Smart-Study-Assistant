@@ -3,7 +3,7 @@
 {% block content %}
   <nav class="tabs" aria-label="Course tools">
     <a href="/courses">← Courses</a><a href="/progress?course_id={{ course.id }}">Progress</a>
-    <a href="/mistakes?course_id={{ course.id }}">Mistakes · {{ course.pending|length }}</a><a href="/exams?course_id={{ course.id }}">Exam prep</a><a href="/study-tracker?course_id={{ course.id }}">Topics</a>
+    <a href="/mistakes?course_id={{ course.id }}">Mistakes · {{ course.pending|length }}</a><a href="/exams?course_id={{ course.id }}">Exam prep</a><a href="/study-tracker?course_id={{ course.id }}">Topics</a><a href="/assistant/course/{{ course.id }}">Ask AI about this course</a>
   </nav>
   {% if course.materials %}<section class="panel"><div class="eyebrow">{{ course.code }} · Recommended</div>
   <h2>{{ course.focus }}</h2>
