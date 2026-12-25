@@ -2,6 +2,7 @@ import json
 import os
 import random
 import re
+import time
 
 import httpx
 from dotenv import load_dotenv
@@ -34,7 +35,10 @@ def generate_ai_response(prompt, raw=False, *, preserve_text=False):
     if raw:
         config = {"response_mime_type": "application/json"}
 
-    models = [QUIZ_MODEL, MODEL] if raw or DEMO_FAST else [MODEL, QUIZ_MODEL]
+    models = [QUIZ_MODEL, MODEL] if raw else [MODEL, QUIZ_MODEL]
+    if DEMO_FAST:
+        # A busy fast model usually answers on a second try, well before the slow one would.
+        models = [QUIZ_MODEL, QUIZ_MODEL, QUIZ_MODEL, MODEL]
 
     for index, model in enumerate(models):
         try:
@@ -63,6 +67,9 @@ def generate_ai_response(prompt, raw=False, *, preserve_text=False):
             )
             if transient and index < len(models) - 1:
                 print("Switching model...", flush=True)
+                if models[index + 1] == model:
+                    # Retrying the same busy model: wait briefly, a little longer each time.
+                    time.sleep(0.6 * (index + 1) + random.random() * 0.4)
                 continue
 
             raise

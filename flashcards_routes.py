@@ -224,7 +224,54 @@ def flashcards_home():
             (session["user_id"],),
         ).fetchall()
 
-        if material_id is None and materials and request.method == "GET":
+        courses = conn.execute(
+            """SELECT c.id, c.name, c.code, COUNT(m.id) AS material_count
+            FROM courses c JOIN materials m ON m.course_id = c.id
+            WHERE c.user_id = ? GROUP BY c.id ORDER BY c.name""",
+            (session["user_id"],),
+        ).fetchall()
+        deck_course = None
+        if fields.get("scope") == "course":
+            deck_course = conn.execute(
+                "SELECT id, name, code FROM courses WHERE id = ? AND user_id = ?",
+                (fields.get("course_id", type=int), session["user_id"]),
+            ).fetchone()
+            if deck_course is None:
+                abort(404)
+            material_id = None
+
+        if deck_course and request.method == "POST":
+            rows = conn.execute(
+                "SELECT id, content FROM materials WHERE course_id = ? ORDER BY id",
+                (deck_course["id"],),
+            ).fetchall()
+            per = max(1, card_count // max(1, len(rows)))
+            added = found = 0
+            for row in rows:
+                for card in generate_flashcards(row["content"], max_cards=per):
+                    found += 1
+                    added += conn.execute(
+                        """INSERT OR IGNORE INTO flashcards (material_id, question, answer)
+                           VALUES (?, ?, ?)""",
+                        (row["id"], card["question"], card["answer"]),
+                    ).rowcount
+            conn.commit()
+            if added:
+                flash(f"Added {added} new card{'s' if added != 1 else ''} across the course.", "success")
+            elif found:
+                flash("All generated cards are already in this deck.", "success")
+            else:
+                flash("No definitions found in this course yet.", "error")
+            return redirect(
+                url_for(
+                    "flashcards.flashcards_home",
+                    scope="course",
+                    course_id=deck_course["id"],
+                    card_count=card_count,
+                )
+            )
+
+        if material_id is None and materials and request.method == "GET" and not deck_course:
             material_id = materials[0]["id"]
 
         selected_material = None
@@ -298,7 +345,20 @@ def flashcards_home():
 
         cards = []
 
-        if selected_material is not None:
+        if deck_course is not None:
+            rows = conn.execute(
+                """
+                SELECT f.id, f.question, f.answer, f.mastered, f.due_at, f.interval_days,
+                       (f.due_at IS NULL OR f.due_at<=datetime('now')) AS due, m.filename
+                FROM flashcards f JOIN materials m ON m.id = f.material_id
+                WHERE m.course_id = ?
+                ORDER BY COALESCE(f.due_at, ''), f.id
+            """,
+                (deck_course["id"],),
+            ).fetchall()
+            cards = [dict(row) for row in rows]
+
+        elif selected_material is not None:
             rows = conn.execute(
                 """
                 SELECT id,
@@ -318,6 +378,8 @@ def flashcards_home():
             "flashcards.html",
             name=session["user_name"],
             materials=materials,
+            courses=courses,
+            deck_course=deck_course,
             selected_material=selected_material,
             cards=cards,
             due_count=sum(c["due"] for c in cards),

@@ -1271,7 +1271,8 @@ def quizzes_home():
         if language not in ["English", "Turkish"]:
             language = "English"
 
-        if not material_id:
+        course_scope = request.form.get("scope") == "course"
+        if not material_id and not course_scope:
             flash("Select a material to start.", "error")
             return redirect(url_for("quizzes_home"))
         diagnostic = request.form.get("kind") == "diagnostic"
@@ -1280,9 +1281,27 @@ def quizzes_home():
             count, difficulty = 5, "Medium"
         conn = get_db_connection()
         try:
-            sources = load_sources(
-                conn, material_id, request.form.getlist("extra_id"), session["user_id"]
-            )
+            if course_scope and not diagnostic:
+                rows = conn.execute(
+                    """SELECT m.* FROM materials m JOIN courses c ON c.id = m.course_id
+                    WHERE c.id = ? AND c.user_id = ? AND length(m.content) <= 100000
+                    ORDER BY m.id""",
+                    (request.form.get("course_id", type=int), session["user_id"]),
+                ).fetchall()
+                if not rows:
+                    flash("Add a material to this course first.", "error")
+                    return redirect(url_for("quizzes_home"))
+                # Up to five materials per quiz, a different mix each time across the course.
+                # A syllabus describes the course rather than teaching it, so skip it when possible.
+                pool = [r for r in rows if "syllabus" not in r["filename"].casefold()] or rows
+                sources = sorted(
+                    random.sample(pool, min(5, len(pool), count)), key=lambda r: r["id"]
+                )
+                material_id = sources[0]["id"]
+            else:
+                sources = load_sources(
+                    conn, material_id, request.form.getlist("extra_id"), session["user_id"]
+                )
             cid = sources[0]["course_id"]
             course = insights(conn, {"id": cid})
         finally:
@@ -1354,6 +1373,7 @@ def quizzes_home():
                    quizzes.completed,
                    quizzes.created_at,
                    materials.filename,
+                   materials.course_id,
                    review.source_quiz_id AS review_of
             FROM quizzes
             JOIN materials
@@ -1369,12 +1389,19 @@ def quizzes_home():
         ).fetchall()
 
         labels = set_labels(conn, quiz_history)
+        courses = conn.execute(
+            """SELECT c.id, c.name, c.code, COUNT(m.id) AS material_count
+            FROM courses c JOIN materials m ON m.course_id = c.id
+            WHERE c.user_id = ? GROUP BY c.id ORDER BY c.name""",
+            (session["user_id"],),
+        ).fetchall()
     finally:
         conn.close()
 
     return render_template(
         "quizzes.html",
         labels=labels,
+        courses=courses,
         materials=user_materials,
         quizzes=quiz_history,
         selected_material=next(

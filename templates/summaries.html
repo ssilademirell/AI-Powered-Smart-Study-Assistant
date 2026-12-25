@@ -3,7 +3,7 @@
 {% block content %}
   {% if materials %}
     {% for course in courses %}
-      <section class="panel">
+      <section class="panel course-card">
         <div class="between">
           <div class="grow"><h2>{{ course.name }}</h2><small>{{ course.code }} · {{ course.material_count }} materials</small></div>
           <a class="btn" href="/summaries/course/{{ course.id }}">Summarize whole course {{ icon("arrow") }}</a>

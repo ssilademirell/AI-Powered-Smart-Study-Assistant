@@ -1237,3 +1237,55 @@ blockquote a .icon {width:15px; vertical-align:middle}
 
 /* Whole-course questions pick their own sources. */
 .course-wide:has(input:checked) + [data-sources]{display:none}
+
+/* ---- Scope switch: whole course or chosen materials ---- */
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--field);align-self:flex-start}
+.seg label,.stack .seg label{position:relative;margin:0;width:auto;display:block}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:999px;color:var(--muted);font-weight:650;cursor:pointer;transition:background .25s,color .25s,box-shadow .25s}
+.seg span svg{width:16px;height:16px}
+.seg input:checked + span{background:var(--accent);color:var(--on);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent)}
+.seg input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
+.scoped:has(input[name=scope][value=course]:checked) .scope-materials,
+.scoped:has(input[name=scope][value=materials]:checked) .scope-course{display:none}
+.scope-course,.scope-materials{animation:fade-in .3s ease}
+h3.group{margin:18px 0 4px;color:var(--muted);font-size:.95rem;letter-spacing:.02em}
+h3.group small{font-weight:500}
+
+/* ---- Course cards on the summaries page ---- */
+.course-card{transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.course-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px -18px color-mix(in srgb,var(--accent) 55%,transparent);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+
+/* ---- Flip flashcards ---- */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px;margin-top:14px}
+.flip{perspective:1400px;transition:transform .25s ease;animation:rise .45s ease backwards;animation-delay:calc(min(var(--i),14) * 45ms)}
+.flip:hover{transform:translateY(-4px)}
+.flip-inner{display:grid;height:100%;transition:transform .7s cubic-bezier(.2,.75,.2,1.05);transform-style:preserve-3d}
+.flip.is-flipped .flip-inner{transform:rotateY(180deg)}
+.flip-face{grid-area:1/1;display:flex;flex-direction:column;gap:12px;min-height:220px;padding:20px;border-radius:20px;backface-visibility:hidden;-webkit-backface-visibility:hidden;text-align:left;font:inherit}
+.flip-front{position:relative;overflow:hidden;border:0;cursor:pointer;color:var(--on);
+  background:linear-gradient(150deg,var(--accent),color-mix(in srgb,var(--accent) 62%,#0b2d26));
+  box-shadow:0 18px 34px -20px color-mix(in srgb,var(--accent) 80%,transparent)}
+.flip-front::before,.flip-front::after{content:"";position:absolute;border-radius:50%;background:color-mix(in srgb,var(--on) 12%,transparent);pointer-events:none}
+.flip-front::before{width:180px;height:180px;right:-60px;top:-70px}
+.flip-front::after{width:110px;height:110px;left:-40px;bottom:-50px}
+.flip-q{position:relative;flex:1;font-size:1.08rem;font-weight:650;line-height:1.4}
+.flip-hint{position:relative;font-size:.8rem;opacity:.8}
+.flip-tag{position:relative;align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--on) 18%,transparent)}
+.flip.is-due .flip-front .flip-tag{background:var(--amber);color:var(--hot)}
+.flip-back{transform:rotateY(180deg);background:var(--surface);border:1px solid var(--line);box-shadow:0 18px 34px -24px #0006}
+.flip-back .flip-tag{background:var(--soft);color:var(--accent)}
+.flip-a{flex:1;line-height:1.5}
+.flip-x{border:0;background:var(--soft);color:var(--accent);width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:1rem}
+.flip.is-flipped .flip-front,.flip:not(.is-flipped) .flip-back{pointer-events:none}
+.rate{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.rate button{padding:7px 4px;border-radius:10px;font-size:.85rem;font-weight:650;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;transition:transform .15s,background .2s}
+.rate button:hover{transform:translateY(-2px)}
+.rate .r-again:hover{background:#fde2e2}.rate .r-hard:hover{background:var(--amber)}
+.rate .r-good:hover{background:var(--soft)}.rate .r-easy:hover{background:var(--blue)}
+.flip-back [role=status]{margin:0;font-size:.78rem;color:var(--muted)}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes fade-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.flip,.flip-inner,.course-card,.seg span,.scope-course,.scope-materials{animation:none;transition:none}}
+.stack .line label{width:auto}
+.stack .line label.grow{flex:1}

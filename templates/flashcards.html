@@ -2,33 +2,62 @@
 {% block title %}Flashcards{% endblock %}
 {% block content %}
   {% if materials %}
-    {{ tool_bar(selected_material,'cards') }}
+    {% if deck_course %}<nav class="tabs" aria-label="Course"><a href="/courses/{{ deck_course.id }}/materials">← {{ deck_course.name }}</a></nav>
+    {% else %}{{ tool_bar(selected_material,'cards') }}{% endif %}
     <section class="panel">
-      <form method="get" class="line end" data-deck>
-        {{ material_select(materials,selected_material.id) }}<button class="soft">Open deck</button>
+      <form method="get" class="stack scoped" data-deck>
+        <div class="seg" role="radiogroup" aria-label="Deck scope">
+          <label><input type="radio" name="scope" value="course" {{ 'checked' if deck_course }}><span>{{ icon("book") }} Whole course</span></label>
+          <label><input type="radio" name="scope" value="materials" {{ '' if deck_course else 'checked' }}><span>{{ icon("text") }} One material</span></label>
+        </div>
+        <div class="line end scope-course">
+          <label class="grow">Course<select name="course_id">
+            {% for c in courses %}<option value="{{ c.id }}" {{ 'selected' if (deck_course and c.id == deck_course.id) or (not deck_course and selected_material and c.id == selected_material.course_id) }}>{{ c.name }} · {{ c.code }} · {{ c.material_count }} materials</option>{% endfor %}
+          </select></label><button class="soft">Open deck</button>
+        </div>
+        <div class="line end scope-materials">
+          {{ material_select(materials,selected_material.id if selected_material else none) }}<button class="soft">Open deck</button>
+        </div>
       </form>
       <details {{ 'open' if not cards }}><summary>Generate more cards</summary>
       <form method="post" class="line end">
-        {{ token() }}<input type="hidden" name="material_id" value="{{ selected_material.id }}">
-        <label>Generate up to<select name="card_count">{% for n in [5,10,15,20,30] %}<option {{ 'selected' if n==card_count }}>{{ n }}</option>{% endfor %}</select></label><button>Generate cards</button></form></details>
+        {{ token() }}
+        {% if deck_course %}<input type="hidden" name="scope" value="course"><input type="hidden" name="course_id" value="{{ deck_course.id }}">
+        {% else %}<input type="hidden" name="material_id" value="{{ selected_material.id }}">{% endif %}
+        <label>Generate up to<select name="card_count">{% for n in [5,10,15,20,30] %}<option {{ 'selected' if n==card_count }}>{{ n }}</option>{% endfor %}</select></label><button>Generate cards</button>
+        {% if deck_course %}<small>Cards are split across all materials in the course.</small>{% endif %}
+      </form></details>
     </section>
     <section class="panel">
       <div class="between">
-        <h2>{{ selected_material.filename }}</h2>
-      {% if due_count %}<form action="/courses/{{ selected_material.course_id }}/sessions"
-                              method="post">{{ token() }}<input type="hidden" name="mode" value="cards"><input type="hidden" name="material_id" value="{{ selected_material.id }}"><input type="hidden" name="count" value="30"><button>Review due cards · {{ [30,due_count]|min }}</button></form>{% endif %}</div>
-      <p>{{ cards|length }} saved · {{ due_count }} due now. Reveal the answer and rate your recall to schedule the next review.</p>
+        <div class="grow">
+          <h2>{{ deck_course.name ~ ' · whole course' if deck_course else selected_material.filename }}</h2>
+          <small>{{ cards|length }} cards · {{ due_count }} due now · tap a card to flip it, then rate how well you knew it.</small>
+        </div>
+      {% if due_count %}<form action="/courses/{{ deck_course.id if deck_course else selected_material.course_id }}/sessions"
+                              method="post">{{ token() }}<input type="hidden" name="mode" value="cards">{% if not deck_course %}<input type="hidden" name="material_id" value="{{ selected_material.id }}">{% endif %}<input type="hidden" name="count" value="30"><button>Review due cards · {{ [30,due_count]|min }}</button></form>{% endif %}</div>
+      <div class="cards">
       {% for card in cards %}
-        <details class="entry">
-          <summary>{{ card.question }}</summary>
-          <div class="reading">{{ card.answer }}</div>
-          <form method="post" data-rate action="/flashcards/{{ card.id }}/progress">
-            {{ token() }}
-            <div class="line">{% for rate in ['Again','Hard','Good','Easy'] %}<button class="soft" name="rating" value="{{ rate }}">{{ rate }}</button>{% endfor %}</div>
-            <p role="status">{{ 'Next review · ' ~ card.due_at ~ ' UTC' if card.due_at else 'New card' }}</p>
-          </form>
-        </details>
-      {% endfor %}
+        <article class="flip{{ ' is-due' if card.due }}" style="--i:{{ loop.index0 }}">
+          <div class="flip-inner">
+            <button type="button" class="flip-face flip-front" data-flip aria-label="Show answer">
+              <span class="flip-tag">{{ 'Due now' if card.due else 'Scheduled' }}{% if deck_course %} · {{ card.filename }}{% endif %}</span>
+              <span class="flip-q">{{ card.question }}</span>
+              <span class="flip-hint">Tap to flip ↻</span>
+            </button>
+            <div class="flip-face flip-back">
+              <div class="between"><span class="flip-tag">Answer</span><button type="button" class="flip-x" data-flip aria-label="Show question">↻</button></div>
+              <div class="flip-a">{{ card.answer }}</div>
+              <form method="post" data-rate action="/flashcards/{{ card.id }}/progress">
+                {{ token() }}
+                <div class="rate">{% for rate in ['Again','Hard','Good','Easy'] %}<button class="r-{{ rate|lower }}" name="rating" value="{{ rate }}">{{ rate }}</button>{% endfor %}</div>
+                <p role="status">{{ 'Next review · ' ~ card.due_at ~ ' UTC' if card.due_at else 'New card' }}</p>
+              </form>
+            </div>
+          </div>
+        </article>
+      {% else %}<p>No cards yet. Generate some above.</p>{% endfor %}
+      </div>
     </section>
 {% else %}{{ empty() }}{% endif %}
 {% endblock %}
