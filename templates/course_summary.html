@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Course summary{% endblock %}
+{% block content %}
+  <nav class="tabs" aria-label="Course"><a href="/summaries">← Summaries</a><a href="/courses/{{ course.id }}/materials">{{ course.name }}</a></nav>
+  <section class="panel">
+    <h2>{{ course.name }} · whole course</h2>
+    <small>{{ course.code }} · uses all {{ materials|length }} materials{% if condensed %}; long materials are shortened so every one fits{% endif %}</small>
+    <form class="line end" method="post">
+      {{ token() }}
+      <label class="grow">Format
+        <select name="format">
+          {% for style in ['Quick','Detailed','Exam revision'] %}<option>{{ style }}</option>{% endfor %}
+          <optgroup label="More formats">
+            {% for style in formats if style not in ['Quick','Detailed','Exam revision'] %}<option>{{ style }}</option>{% endfor %}
+          </optgroup>
+        </select>
+      </label>
+      {{ language() }}<button>Get course summary</button>
+      {% if summaries %}<label class="line"><input type="checkbox" name="refresh" value="yes">Generate fresh</label>{% endif %}
+    </form>
+    <details>
+      <summary>Materials in this summary ({{ materials|length }})</summary>
+      {% for m in materials %}<a class="row" href="/materials/{{ m.id }}/summary"><i class="tile">{{ icon("text") }}</i><div class="grow"><h3>{{ m.filename }}</h3><small>Summarize only this material</small></div>→</a>{% endfor %}
+    </details>
+  </section>
+  {% for s in summaries %}
+    <section class="panel" id="summary-{{ s.id }}">
+      <div class="between">
+        <h2>{{ s.format }} · {{ s.language }}</h2>
+        <a class="btn soft" href="/summaries/{{ s.id }}/revision.pdf">Download PDF</a>
+      </div>
+      <small>Whole course · {{ materials|length }} materials · {{ s.created_at[:16] }} UTC</small>
+      <div class="reading">{{ s.content }}</div>
+    </section>
+  {% endfor %}
+{% endblock %}

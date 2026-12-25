@@ -52,6 +52,7 @@ from security import check_csrf, csrf_token
 from source_sets import (
     alternatives,
     combined_text,
+    course_digest,
     course_sources,
     find_passage,
     load_sources,
@@ -768,6 +769,7 @@ def summaries_home():
             SELECT materials.id,
                    materials.filename,
                    materials.page_count,
+                   materials.course_id,
                    courses.name AS course_name,
                    (
                        SELECT COUNT(*)
@@ -787,6 +789,7 @@ def summaries_home():
             """
             SELECT summaries.*,
                    materials.filename,
+                   materials.course_id,
                    courses.name AS course_name
             FROM summaries
             JOIN materials
@@ -800,14 +803,126 @@ def summaries_home():
         ).fetchall()
 
         labels = set_labels(conn, saved_summaries)
+        courses = conn.execute(
+            """SELECT c.id, c.name, c.code, COUNT(m.id) AS material_count
+            FROM courses c JOIN materials m ON m.course_id = c.id
+            WHERE c.user_id = ? GROUP BY c.id ORDER BY c.name""",
+            (session["user_id"],),
+        ).fetchall()
+        sizes = dict(
+            conn.execute(
+                """SELECT s.set_id, COUNT(*) FROM source_members s JOIN summaries x ON x.set_id = s.set_id
+                JOIN materials m ON m.id = x.material_id JOIN courses c ON c.id = m.course_id
+                WHERE c.user_id = ? GROUP BY s.set_id""",
+                (session["user_id"],),
+            ).fetchall()
+        )
     finally:
         conn.close()
 
+    counts = {c["id"]: c["material_count"] for c in courses}
+    whole = {
+        s["id"]
+        for s in saved_summaries
+        if s["set_id"] and sizes.get(s["set_id"], 0) >= counts.get(s["course_id"], 0)
+    }
     return render_template(
         "summaries.html",
         labels=labels,
+        courses=courses,
+        whole=whole,
         materials=user_materials,
         summaries=saved_summaries,
+        name=session["user_name"],
+    )
+
+
+@app.route("/summaries/course/<int:course_id>", methods=["GET", "POST"])
+def course_summary(course_id):
+    """Summarize all materials of one course together."""
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+    conn = get_db_connection()
+    try:
+        course = conn.execute(
+            "SELECT id, name, code FROM courses WHERE id = ? AND user_id = ?",
+            (course_id, session["user_id"]),
+        ).fetchone()
+        if not course:
+            abort(404)
+        rows = conn.execute(
+            "SELECT * FROM materials WHERE course_id = ? ORDER BY id", (course_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        flash("Add a material to this course first.", "error")
+        return redirect(url_for("summaries_home"))
+    if len(rows) == 1:
+        return redirect(url_for("summary", material_id=rows[0]["id"]))
+    anchor, key = rows[0]["id"], selection(rows)
+    content, condensed = course_digest(rows)
+
+    if request.method == "POST":
+        check_csrf()
+        language = request.form.get("language", "English")
+        if language not in ["English", "Turkish"]:
+            language = "English"
+        style = request.form.get("format", "Detailed")
+        if style not in SUMMARY_FORMATS:
+            style = "Detailed"
+        conn = get_db_connection()
+        try:
+            cached = conn.execute(
+                """SELECT s.id FROM summaries s JOIN source_sets g ON g.id = s.set_id
+                WHERE s.material_id = ? AND s.language = ? AND s.format = ? AND g.selection = ?
+                ORDER BY s.id DESC LIMIT 1""",
+                (anchor, language, style, key),
+            ).fetchone()
+        finally:
+            conn.close()
+        if cached and request.form.get("refresh") != "yes":
+            flash("Opened your saved summary.", "success")
+            return redirect(
+                url_for("course_summary", course_id=course_id, _anchor=f"summary-{cached['id']}")
+            )
+        try:
+            result = generate_summary(content, language, style)
+            if not result or not result.strip():
+                raise ValueError("Empty AI response")
+        except Exception as error:
+            app.logger.warning("Course summary failed: %s", type(error).__name__)
+            flash("AI service is temporarily unavailable. Please try again later.", "error")
+            return redirect(url_for("course_summary", course_id=course_id))
+        conn = get_db_connection()
+        try:
+            conn.execute(
+                """INSERT INTO summaries (material_id, language, format, content, set_id)
+                VALUES (?, ?, ?, ?, ?)""",
+                (anchor, language, style, result, store_set(conn, rows)),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        flash("Course summary generated successfully!", "success")
+        return redirect(url_for("course_summary", course_id=course_id))
+
+    conn = get_db_connection()
+    try:
+        saved = conn.execute(
+            """SELECT s.* FROM summaries s JOIN source_sets g ON g.id = s.set_id
+            WHERE s.material_id = ? AND g.selection = ? ORDER BY s.id DESC""",
+            (anchor, key),
+        ).fetchall()
+    finally:
+        conn.close()
+    return render_template(
+        "course_summary.html",
+        course=course,
+        materials=rows,
+        condensed=condensed,
+        formats=SUMMARY_FORMATS,
+        summaries=saved,
         name=session["user_name"],
     )
 

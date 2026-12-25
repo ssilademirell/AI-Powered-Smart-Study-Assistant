@@ -116,3 +116,21 @@ def course_sources(conn, material, question, limit=5, budget=100000):
             picked.append(row)
             size += cost
     return picked or [r for r in rows if r["id"] == material["id"]]
+
+
+def course_digest(rows, budget=100000):
+    """Fit every material of a course into one prompt, giving each a fair share of the budget."""
+    texts = {row["id"]: row["content"].strip() for row in rows}
+    remaining = budget - 60 * len(rows)
+    left = len(rows)
+    share = {}
+    for row in sorted(rows, key=lambda r: len(texts[r["id"]])):
+        take = min(len(texts[row["id"]]), max(remaining // left, 0))
+        share[row["id"]] = texts[row["id"]][:take]
+        remaining -= take
+        left -= 1
+    condensed = any(len(share[i]) < len(texts[i]) for i in texts)
+    body = "\n\n".join(
+        f"Document {i} ({row['filename']})\n{share[row['id']]}" for i, row in enumerate(rows, 1)
+    )
+    return body, condensed
