@@ -7,20 +7,35 @@
     {{ tool_bar(current,'quiz') }}
     <section class="panel">
       <h2>New quiz</h2>
-      <form method="post" class="line end" data-quiz>
-        {{ token() }}{{ material_select(materials,selected_material) }}
-        <label>Questions<select name="question_count">{% for n in (5,10,15,20) %}<option>{{ n }}</option>{% endfor %}</select></label>
-        <label>
-          Difficulty<select name="difficulty">
-          <option selected>Adaptive</option>
-          <option>Easy</option>
-          <option>Medium</option>
-          <option>Hard</option>
-          </select>
-        </label>
-        {{ language() }}<button>Generate quiz</button>
-        {% set other_sources = materials %}{% set dynamic = true %}
-        {% include "_sources.html" %}
+      <form method="post" class="stack scoped" data-quiz>
+        {{ token() }}
+        <div class="seg" role="radiogroup" aria-label="Quiz scope">
+          <label><input type="radio" name="scope" value="course" {{ '' if request.args.material_id else 'checked' }}><span>{{ icon("book") }} Whole course</span></label>
+          <label><input type="radio" name="scope" value="materials" {{ 'checked' if request.args.material_id }}><span>{{ icon("text") }} One or more materials</span></label>
+        </div>
+        <div class="scope-course">
+          <label>Course<select name="course_id">
+            {% for c in courses %}<option value="{{ c.id }}" {{ 'selected' if current and c.id == current.course_id }}>{{ c.name }} · {{ c.code }} · {{ c.material_count }} materials</option>{% endfor %}
+          </select></label>
+          <small>Questions come from up to five materials across the course, a different mix each time.</small>
+        </div>
+        <div class="scope-materials">
+          {{ material_select(materials,selected_material) }}
+          {% set other_sources = materials %}{% set dynamic = true %}
+          {% include "_sources.html" %}
+        </div>
+        <div class="line end">
+          <label>Questions<select name="question_count">{% for n in (5,10,15,20) %}<option>{{ n }}</option>{% endfor %}</select></label>
+          <label>
+            Difficulty<select name="difficulty">
+            <option selected>Adaptive</option>
+            <option>Easy</option>
+            <option>Medium</option>
+            <option>Hard</option>
+            </select>
+          </label>
+          {{ language() }}<button>Generate quiz {{ icon("arrow") }}</button>
+        </div>
       </form>
       <small>Adaptive adjusts difficulty and prioritizes missed topics.</small>
     </section>
@@ -29,7 +44,14 @@
         <h2>Quiz history</h2>
         <a href="/exams">Mock exams →</a>
       </div>
-    {% for q in quizzes %}<a class="row" href="/quizzes/{{ q.id }}{{ '/result' if q.completed }}"><i class="tile">{{ icon("pen") }}</i><div class="grow"><h3>{{ labels.get(q.set_id,q.filename) }}</h3><small>{{ 'Focused Review' if q.review_of else 'Level check' if q.kind=='diagnostic' else 'New scenario' if q.kind=='variant' else q.difficulty }} · {{ q.language }} · {{ q.created_at[:10] }}</small></div><strong>{{ (q.score ~ '/' ~ q.question_count) if q.completed else 'Resume' }} →</strong></a>
-{% else %}<p>Generate a quiz to get started.</p>{% endfor %}</section>
-{% else %}{{ empty() }}{% endif %}
+      {% for c in courses %}
+        {% set ns = namespace(any=false) %}
+        {% for q in quizzes if q.course_id == c.id %}
+          {% if not ns.any %}<h3 class="group">{{ c.name }} <small>{{ c.code }}</small></h3>{% set ns.any = true %}{% endif %}
+          <a class="row" href="/quizzes/{{ q.id }}{{ '/result' if q.completed }}"><i class="tile">{{ icon("pen") }}</i><div class="grow"><h3>{{ labels.get(q.set_id,q.filename) }}</h3><small>{{ 'Focused Review' if q.review_of else 'Level check' if q.kind=='diagnostic' else 'New scenario' if q.kind=='variant' else q.difficulty }} · {{ q.language }} · {{ q.created_at[:10] }}</small></div><strong>{{ (q.score ~ '/' ~ q.question_count) if q.completed else 'Resume' }} →</strong></a>
+        {% endfor %}
+      {% endfor %}
+      {% if not quizzes %}<p>Generate a quiz to get started.</p>{% endif %}
+    </section>
+  {% else %}{{ empty() }}{% endif %}
 {% endblock %}

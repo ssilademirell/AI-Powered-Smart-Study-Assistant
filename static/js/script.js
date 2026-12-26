@@ -211,7 +211,13 @@ function syncTools() {
 }
 quizSource?.addEventListener('change',syncTools);
 syncTools();
-$('[data-deck] select')?.addEventListener('change',event => event.target.form.requestSubmit());
+document.querySelectorAll('[data-deck] select, [data-deck] input[name=scope]').forEach(field =>
+  field.addEventListener('change', () => field.form.requestSubmit()));
+// Flip a flashcard between its question and answer.
+document.addEventListener('click', event => {
+  const control = event.target.closest('[data-flip]');
+  if (control) control.closest('.flip').classList.toggle('is-flipped');
+});
 
 document.querySelectorAll('.picker').forEach(picker => {
   function showPreview() {

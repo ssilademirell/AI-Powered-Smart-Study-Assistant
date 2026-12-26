@@ -1,6 +1,7 @@
 """Choose difficulty and source coverage from answers available before the new quiz."""
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 from study_sources import source_pages, verify
 
@@ -79,9 +80,10 @@ def validated_question(item, material, pages):
 
 
 def build_set(generate, course, sources, count, level, language, kind):
-    result = []
-    levels = []
-    for material, n, difficulty, topics in targets(course, sources, count, level, kind):
+    plan = list(targets(course, sources, count, level, kind))
+
+    def make(item):
+        material, n, difficulty, topics = item
         pages = source_pages(material)
         kwargs = {}
         if topics:
@@ -93,13 +95,19 @@ def build_set(generate, course, sources, count, level, language, kind):
                 candidate = generate(material["content"], n, difficulty, language, **kwargs)
                 if not isinstance(candidate, list) or len(candidate) != n:
                     raise ValueError("Invalid question count")
-                batch = [validated_question(q, material, pages) for q in candidate]
-                break
+                return [validated_question(q, material, pages) for q in candidate], difficulty
             except ValueError:
                 if attempt == 2:
                     raise
-        result.extend(batch)
-        levels.append(difficulty)
+
+    # Each source is an independent request, so ask for them at the same time.
+    if len(plan) == 1:
+        outcomes = [make(plan[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=min(5, len(plan))) as pool:
+            outcomes = list(pool.map(make, plan))
+    result = [q for batch, _ in outcomes for q in batch]
+    levels = [difficulty for _, difficulty in outcomes]
     label = level
     if level == "Adaptive":
         label = "Adaptive · " + (levels[0] if len(set(levels)) == 1 else "Mixed")

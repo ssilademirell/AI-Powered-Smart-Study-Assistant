@@ -2,6 +2,7 @@ import json
 import os
 import random
 import re
+import time
 
 import httpx
 from dotenv import load_dotenv
@@ -16,6 +17,14 @@ client = genai.Client(api_key=api_key, http_options={"timeout": 45000}) if api_k
 MODEL = "gemini-3.5-flash"
 QUIZ_MODEL = "gemini-3.5-flash-lite"
 
+# A model that still has a fallback behind it gets a short deadline. The last
+# model keeps the longer client timeout, so a slow primary model no longer
+# makes the student wait 45 seconds before the backup is tried.
+FALLBACK_TIMEOUT_MS = 20000
+
+# Presentation mode (DEMO_FAST=1): try the faster lite model first for every request.
+DEMO_FAST = os.getenv("DEMO_FAST") == "1"
+
 
 def generate_ai_response(prompt, raw=False, *, preserve_text=False):
 
@@ -27,12 +36,19 @@ def generate_ai_response(prompt, raw=False, *, preserve_text=False):
         config = {"response_mime_type": "application/json"}
 
     models = [QUIZ_MODEL, MODEL] if raw else [MODEL, QUIZ_MODEL]
+    if DEMO_FAST:
+        # A busy fast model usually answers on a second try, well before the slow one would.
+        models = [QUIZ_MODEL, QUIZ_MODEL, QUIZ_MODEL, MODEL]
 
     for index, model in enumerate(models):
         try:
             print("Trying model:", model, flush=True)
 
-            response = client.models.generate_content(model=model, contents=prompt, config=config)
+            call_config = config
+            if index < len(models) - 1:
+                call_config = {**(config or {}), "http_options": {"timeout": FALLBACK_TIMEOUT_MS}}
+
+            response = client.models.generate_content(model=model, contents=prompt, config=call_config)
 
             print("AI response received.", flush=True)
 
@@ -51,6 +67,9 @@ def generate_ai_response(prompt, raw=False, *, preserve_text=False):
             )
             if transient and index < len(models) - 1:
                 print("Switching model...", flush=True)
+                if models[index + 1] == model:
+                    # Retrying the same busy model: wait briefly, a little longer each time.
+                    time.sleep(0.6 * (index + 1) + random.random() * 0.4)
                 continue
 
             raise

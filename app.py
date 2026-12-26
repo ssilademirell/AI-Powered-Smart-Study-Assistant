@@ -52,6 +52,8 @@ from security import check_csrf, csrf_token
 from source_sets import (
     alternatives,
     combined_text,
+    course_digest,
+    course_sources,
     find_passage,
     load_sources,
     selection,
@@ -767,6 +769,7 @@ def summaries_home():
             SELECT materials.id,
                    materials.filename,
                    materials.page_count,
+                   materials.course_id,
                    courses.name AS course_name,
                    (
                        SELECT COUNT(*)
@@ -786,6 +789,7 @@ def summaries_home():
             """
             SELECT summaries.*,
                    materials.filename,
+                   materials.course_id,
                    courses.name AS course_name
             FROM summaries
             JOIN materials
@@ -799,14 +803,126 @@ def summaries_home():
         ).fetchall()
 
         labels = set_labels(conn, saved_summaries)
+        courses = conn.execute(
+            """SELECT c.id, c.name, c.code, COUNT(m.id) AS material_count
+            FROM courses c JOIN materials m ON m.course_id = c.id
+            WHERE c.user_id = ? GROUP BY c.id ORDER BY c.name""",
+            (session["user_id"],),
+        ).fetchall()
+        sizes = dict(
+            conn.execute(
+                """SELECT s.set_id, COUNT(*) FROM source_members s JOIN summaries x ON x.set_id = s.set_id
+                JOIN materials m ON m.id = x.material_id JOIN courses c ON c.id = m.course_id
+                WHERE c.user_id = ? GROUP BY s.set_id""",
+                (session["user_id"],),
+            ).fetchall()
+        )
     finally:
         conn.close()
 
+    counts = {c["id"]: c["material_count"] for c in courses}
+    whole = {
+        s["id"]
+        for s in saved_summaries
+        if s["set_id"] and sizes.get(s["set_id"], 0) >= counts.get(s["course_id"], 0)
+    }
     return render_template(
         "summaries.html",
         labels=labels,
+        courses=courses,
+        whole=whole,
         materials=user_materials,
         summaries=saved_summaries,
+        name=session["user_name"],
+    )
+
+
+@app.route("/summaries/course/<int:course_id>", methods=["GET", "POST"])
+def course_summary(course_id):
+    """Summarize all materials of one course together."""
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+    conn = get_db_connection()
+    try:
+        course = conn.execute(
+            "SELECT id, name, code FROM courses WHERE id = ? AND user_id = ?",
+            (course_id, session["user_id"]),
+        ).fetchone()
+        if not course:
+            abort(404)
+        rows = conn.execute(
+            "SELECT * FROM materials WHERE course_id = ? ORDER BY id", (course_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        flash("Add a material to this course first.", "error")
+        return redirect(url_for("summaries_home"))
+    if len(rows) == 1:
+        return redirect(url_for("summary", material_id=rows[0]["id"]))
+    anchor, key = rows[0]["id"], selection(rows)
+    content, condensed = course_digest(rows)
+
+    if request.method == "POST":
+        check_csrf()
+        language = request.form.get("language", "English")
+        if language not in ["English", "Turkish"]:
+            language = "English"
+        style = request.form.get("format", "Detailed")
+        if style not in SUMMARY_FORMATS:
+            style = "Detailed"
+        conn = get_db_connection()
+        try:
+            cached = conn.execute(
+                """SELECT s.id FROM summaries s JOIN source_sets g ON g.id = s.set_id
+                WHERE s.material_id = ? AND s.language = ? AND s.format = ? AND g.selection = ?
+                ORDER BY s.id DESC LIMIT 1""",
+                (anchor, language, style, key),
+            ).fetchone()
+        finally:
+            conn.close()
+        if cached and request.form.get("refresh") != "yes":
+            flash("Opened your saved summary.", "success")
+            return redirect(
+                url_for("course_summary", course_id=course_id, _anchor=f"summary-{cached['id']}")
+            )
+        try:
+            result = generate_summary(content, language, style)
+            if not result or not result.strip():
+                raise ValueError("Empty AI response")
+        except Exception as error:
+            app.logger.warning("Course summary failed: %s", type(error).__name__)
+            flash("AI service is temporarily unavailable. Please try again later.", "error")
+            return redirect(url_for("course_summary", course_id=course_id))
+        conn = get_db_connection()
+        try:
+            conn.execute(
+                """INSERT INTO summaries (material_id, language, format, content, set_id)
+                VALUES (?, ?, ?, ?, ?)""",
+                (anchor, language, style, result, store_set(conn, rows)),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        flash("Course summary generated successfully!", "success")
+        return redirect(url_for("course_summary", course_id=course_id))
+
+    conn = get_db_connection()
+    try:
+        saved = conn.execute(
+            """SELECT s.* FROM summaries s JOIN source_sets g ON g.id = s.set_id
+            WHERE s.material_id = ? AND g.selection = ? ORDER BY s.id DESC""",
+            (anchor, key),
+        ).fetchall()
+    finally:
+        conn.close()
+    return render_template(
+        "course_summary.html",
+        course=course,
+        materials=rows,
+        condensed=condensed,
+        formats=SUMMARY_FORMATS,
+        summaries=saved,
         name=session["user_name"],
     )
 
@@ -839,15 +955,45 @@ def assistant_home():
         (session["user_id"],),
     ).fetchall()
 
+    courses = conn.execute(
+        """SELECT c.id, c.name, c.code, COUNT(m.id) AS material_count
+        FROM courses c JOIN materials m ON m.course_id = c.id
+        WHERE c.user_id = ? GROUP BY c.id ORDER BY c.name""",
+        (session["user_id"],),
+    ).fetchall()
+
     conn.close()
 
     return render_template(
         "assistant.html",
         material=None,
+        courses=courses,
         materials=user_materials,
         messages=[],
         name=session["user_name"],
     )
+
+
+@app.route("/assistant/course")
+@app.route("/assistant/course/<int:course_id>")
+def course_assistant(course_id=None):
+    """Open a chat over all materials of one course."""
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+    course_id = course_id or request.args.get("course_id", type=int)
+    conn = get_db_connection()
+    try:
+        anchor = conn.execute(
+            """SELECT MIN(m.id) FROM materials m JOIN courses c ON c.id = m.course_id
+            WHERE c.id = ? AND c.user_id = ?""",
+            (course_id, session["user_id"]),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    if not anchor:
+        flash("Add a material to this course first.", "error")
+        return redirect(url_for("courses"))
+    return redirect(url_for("assistant", material_id=anchor, course=1))
 
 
 # ==========================================
@@ -896,12 +1042,16 @@ def assistant(material_id):
         ).fetchall()
 
         other_sources = alternatives(conn, material)
+        course_count = len(other_sources) + 1
         labels = set_labels(conn, messages)
         if request.method == "POST":
             check_csrf()
-            sources = load_sources(
-                conn, material_id, request.form.getlist("extra_id"), session["user_id"]
-            )
+            if request.form.get("course_wide") == "1":
+                sources = course_sources(conn, material, request.form.get("question", ""))
+            else:
+                sources = load_sources(
+                    conn, material_id, request.form.getlist("extra_id"), session["user_id"]
+                )
         user_materials = conn.execute(
             """
             SELECT materials.id,
@@ -925,6 +1075,7 @@ def assistant(material_id):
     language = latest["language"] if latest and latest["scope"] else "Auto"
     checked_ids = latest["selection"].split(",") if latest and latest["selection"] else []
     question = ""
+    course_wide = request.args.get("course") == "1"
 
     if request.method == "POST":
         question = request.form.get("question", "").strip()
@@ -933,6 +1084,7 @@ def assistant(material_id):
 
         scope = "auto" if request.form.get("scope") == "auto" else "notes"
         checked_ids = request.form.getlist("extra_id")
+        course_wide = request.form.get("course_wide") == "1"
         if language not in ("English", "Turkish", "Auto"):
             language = "English"
 
@@ -969,6 +1121,9 @@ def assistant(material_id):
         try:
             options = {"allow_general": True} if scope == "auto" else {}
             reply = answer_question(content, question, language, history[-20000:], **options)
+            if scope == "auto" and history and reply == "NO_EVIDENCE":
+                # Earlier turns can make a new, unrelated question look note-specific.
+                reply = answer_question(content, question, language, "", **options)
             is_general = scope == "auto" and reply.startswith("GENERAL:")
             if is_general:
                 answer = reply.removeprefix("GENERAL:").strip()
@@ -1015,11 +1170,15 @@ def assistant(material_id):
 
             finally:
                 conn.close()
-            return redirect(url_for("assistant", material_id=material_id))
+            return redirect(
+                url_for("assistant", material_id=material_id, course=1 if course_wide else None)
+            )
 
     return render_template(
         "assistant.html",
         material=material,
+        course_wide=course_wide,
+        course_count=course_count,
         materials=user_materials,
         messages=messages,
         other_sources=other_sources,
@@ -1112,7 +1271,8 @@ def quizzes_home():
         if language not in ["English", "Turkish"]:
             language = "English"
 
-        if not material_id:
+        course_scope = request.form.get("scope") == "course"
+        if not material_id and not course_scope:
             flash("Select a material to start.", "error")
             return redirect(url_for("quizzes_home"))
         diagnostic = request.form.get("kind") == "diagnostic"
@@ -1121,9 +1281,27 @@ def quizzes_home():
             count, difficulty = 5, "Medium"
         conn = get_db_connection()
         try:
-            sources = load_sources(
-                conn, material_id, request.form.getlist("extra_id"), session["user_id"]
-            )
+            if course_scope and not diagnostic:
+                rows = conn.execute(
+                    """SELECT m.* FROM materials m JOIN courses c ON c.id = m.course_id
+                    WHERE c.id = ? AND c.user_id = ? AND length(m.content) <= 100000
+                    ORDER BY m.id""",
+                    (request.form.get("course_id", type=int), session["user_id"]),
+                ).fetchall()
+                if not rows:
+                    flash("Add a material to this course first.", "error")
+                    return redirect(url_for("quizzes_home"))
+                # Up to five materials per quiz, a different mix each time across the course.
+                # A syllabus describes the course rather than teaching it, so skip it when possible.
+                pool = [r for r in rows if "syllabus" not in r["filename"].casefold()] or rows
+                sources = sorted(
+                    random.sample(pool, min(5, len(pool), count)), key=lambda r: r["id"]
+                )
+                material_id = sources[0]["id"]
+            else:
+                sources = load_sources(
+                    conn, material_id, request.form.getlist("extra_id"), session["user_id"]
+                )
             cid = sources[0]["course_id"]
             course = insights(conn, {"id": cid})
         finally:
@@ -1195,6 +1373,7 @@ def quizzes_home():
                    quizzes.completed,
                    quizzes.created_at,
                    materials.filename,
+                   materials.course_id,
                    review.source_quiz_id AS review_of
             FROM quizzes
             JOIN materials
@@ -1210,12 +1389,19 @@ def quizzes_home():
         ).fetchall()
 
         labels = set_labels(conn, quiz_history)
+        courses = conn.execute(
+            """SELECT c.id, c.name, c.code, COUNT(m.id) AS material_count
+            FROM courses c JOIN materials m ON m.course_id = c.id
+            WHERE c.user_id = ? GROUP BY c.id ORDER BY c.name""",
+            (session["user_id"],),
+        ).fetchall()
     finally:
         conn.close()
 
     return render_template(
         "quizzes.html",
         labels=labels,
+        courses=courses,
         materials=user_materials,
         quizzes=quiz_history,
         selected_material=next(

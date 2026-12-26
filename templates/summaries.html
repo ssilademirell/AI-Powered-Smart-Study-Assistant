@@ -2,15 +2,23 @@
 {% block title %}Summaries{% endblock %}
 {% block content %}
   {% if materials %}
-    <section class="panel">
-      <form class="line end" data-go="/materials/" data-tail="/summary">
-        {{ material_select(materials) }}<button>Open material</button>
-      </form>
-    </section>
-    <section class="panel">
-      <h2>Saved summaries</h2>
-    {% for s in summaries %}<a class="row"
-                               href="/materials/{{ s.material_id }}/summary#summary-{{ s.id }}"><i class="tile">{{ icon("text") }}</i><div class="grow"><h3>{{ labels.get(s.set_id,s.filename) }}</h3><small>{{ s.course_name }} · {{ s.format }} · {{ s.language }} · {{ s.created_at[:10] }}</small></div>→</a>
-{% else %}<p>Choose a material to create a summary or exam revision sheet.</p>{% endfor %}</section>
-{% else %}{{ empty() }}{% endif %}
+    {% for course in courses %}
+      <section class="panel course-card">
+        <div class="between">
+          <div class="grow"><h2>{{ course.name }}</h2><small>{{ course.code }} · {{ course.material_count }} materials</small></div>
+          <a class="btn" href="/summaries/course/{{ course.id }}">Summarize whole course {{ icon("arrow") }}</a>
+        </div>
+        <details open>
+          <summary>Summarize one material ({{ course.material_count }})</summary>
+          {% for m in materials if m.course_id == course.id %}<a class="row" href="/materials/{{ m.id }}/summary"><i class="tile">{{ icon("text") }}</i><div class="grow"><h3>{{ m.filename }}</h3><small>{{ 'PDF' if m.page_count else 'Note' }}{% if m.summary_count %} · {{ m.summary_count }} saved{% endif %}</small></div>→</a>{% endfor %}
+        </details>
+        {% set ns = namespace(any=false) %}
+        {% for s in summaries if s.course_id == course.id %}
+          {% if not ns.any %}<h3>Saved summaries</h3>{% set ns.any = true %}{% endif %}
+          {% set full = s.id in whole %}
+          <a class="row" href="{{ '/summaries/course/' ~ course.id if full else '/materials/' ~ s.material_id ~ '/summary' }}#summary-{{ s.id }}"><i class="tile">{{ icon("text") }}</i><div class="grow"><h3>{{ 'Whole course' if full else labels.get(s.set_id,s.filename) }}</h3><small>{{ s.format }} · {{ s.language }} · {{ s.created_at[:10] }}</small></div>→</a>
+        {% endfor %}
+      </section>
+    {% endfor %}
+  {% else %}{{ empty() }}{% endif %}
 {% endblock %}
